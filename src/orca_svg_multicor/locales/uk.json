@@ -195,6 +195,7 @@
   "face.back": "Зад",
   "face.left": "Ліворуч",
   "face.right": "Праворуч",
+  "face.cylinder": "Циліндр (розгортка)",
   "face.slanted": "Похила",
   "face.inner": "{dir} (внутрішня)",
   "face.label": "{dir} · {w} × {h} mm",

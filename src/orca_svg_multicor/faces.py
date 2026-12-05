@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-Flat surfaces of a mesh, where a design can be applied.
+Surfaces of a mesh where a design can be applied: flat faces, and upright
+cylinders unrolled into flat ones (cylinders.py).
 
 Coplanar triangles are grouped (same normal, same distance from the origin),
 each group is flattened into its own 2D frame and split into connected
@@ -35,6 +36,7 @@ from shapely.affinity import scale as _scale
 from shapely.affinity import translate as _translate
 from shapely.geometry.polygon import orient
 
+from . import cylinders
 from .geometry import GRID, polygons_of
 
 MIN_FACE_AREA = 20.0          # mm2; smaller flat bits are not offered
@@ -49,7 +51,7 @@ HEAL = 0.01                   # mm
 
 class Face:
     __slots__ = ("id", "normal", "u", "v", "origin", "polygon", "area", "size",
-                 "direction", "height", "inner", "view", "seen", "sides")
+                 "direction", "height", "inner", "view", "seen", "sides", "wrap")
 
     def as_dict(self):
         x0, y0, x1, y1 = self.polygon.bounds
@@ -140,6 +142,8 @@ def silhouettes(V, F):
     cache = {}
 
     def silhouette(face):
+        if face.wrap is not None:
+            return None                    # unrolled: no view of the object matches it
         key = (tuple(np.round(face.normal, 4)), tuple(np.round(face.u, 4)))
         if key not in cache:
             front = normals @ face.normal > 1e-6
@@ -197,7 +201,8 @@ def _direction(n_world):
 
 def planar_faces(V, F, world=None, min_area=MIN_FACE_AREA, limit=MAX_FACES):
     """
-    Flat faces of the mesh (V, F), largest first.
+    Faces of the mesh (V, F), largest first: the flat ones and the upright
+    cylinders.
 
     world: optional 4x4 matrix from object to plate coordinates, only used to
            name the faces as the user sees them (top, front...) and to report
@@ -220,9 +225,13 @@ def planar_faces(V, F, world=None, min_area=MIN_FACE_AREA, limit=MAX_FACES):
                            np.round(d / 0.05).astype(np.int64)])
     keys, group = np.unique(key, axis=0, return_inverse=True)
     group = group.reshape(-1)
-    totals = np.bincount(group, weights=area)
-    index = {tuple(k): g for g, k in enumerate(keys.tolist())}
     rot = np.asarray(world, dtype=float)[:3, :3] if world is not None else np.eye(3)
+    round_ones = cylinders.find(t, n, area, rot, min_area)
+    flat_area = area.copy()
+    for _wrap, _poly, idx in round_ones:
+        flat_area[idx] = 0.0               # its facets are not offered one by one
+    totals = np.bincount(group, weights=flat_area)
+    index = {tuple(k): g for g, k in enumerate(keys.tolist())}
     rays = _RayCaster(t)
 
     cache = {}
@@ -266,30 +275,49 @@ def planar_faces(V, F, world=None, min_area=MIN_FACE_AREA, limit=MAX_FACES):
             x0, y0, x1, y1 = poly.bounds
             cu, cv = (x0 + x1) / 2.0, (y0 + y1) / 2.0
             f = Face()
-            f.normal, f.u, f.v = normal, u, v
+            f.normal, f.u, f.v, f.wrap = normal, u, v, None
             f.origin = cu * u + cv * v + plane_d * normal
             f.polygon = orient(_translate(poly, -cu, -cv), 1.0)
             f.area = float(poly.area)
             f.size = (x1 - x0, y1 - y0)
             inside = poly.representative_point()
             faces.append((f, inside.x * u + inside.y * v + plane_d * normal))
+    for wrap, poly, _idx in round_ones:
+        x0, y0, x1, y1 = poly.bounds
+        wrap.du, wrap.dv = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+        f = Face()
+        f.wrap, f.normal, f.u, f.v = wrap, wrap.front, wrap.right, wrap.axis
+        f.polygon = orient(_translate(poly, -wrap.du, -wrap.dv), 1.0)
+        f.origin = wrap.apply(np.zeros((1, 3)), np.zeros((0, 3), dtype=np.int64))[0][0]
+        f.area = float(poly.area)
+        f.size = (x1 - x0, y1 - y0)
+        faces.append((f, None))
     faces.sort(key=lambda fs: -fs[0].area)
     faces = faces[:limit]
     # what the list shows, for the faces it shows: casting a ray through the
     # whole mesh is the slow part
     for i, (f, start) in enumerate(faces):
         f.id = i
-        f.inner = rays.blocked(start + 1e-3 * f.normal, f.normal)
+        f.inner = start is not None and rays.blocked(start + 1e-3 * f.normal, f.normal)
         world_n = rot @ f.normal
         world_n /= np.linalg.norm(world_n)
-        f.direction = _direction(-world_n if f.inner else world_n)
+        f.direction = "cylinder" if f.wrap else _direction(-world_n if f.inner else world_n)
         if world is not None:
             f.height = float((np.asarray(world, dtype=float) @ np.append(f.origin, 1.0))[2])
         else:
             f.height = float(f.origin[2])
-        k, f.view = _view_turn(rot, f.u, f.v)
-        _turn(f, k)
-        f.seen, f.sides = _screen(rot, f.normal)
+        if f.wrap:
+            f.view = 0.0
+            f.seen, f.sides = _screen(rot, f.normal)
+            if f.sides:
+                # its left and right edges look where the surface ends
+                ends = f.wrap.miters[[0, -1]]
+                for key, m in zip(("left", "right"), ends):
+                    f.sides[key] = _side(rot @ (m[0] * f.wrap.right + m[1] * f.wrap.front))
+        else:
+            k, f.view = _view_turn(rot, f.u, f.v)
+            _turn(f, k)
+            f.seen, f.sides = _screen(rot, f.normal)
     return [f for f, _start in faces]
 
 
@@ -462,6 +490,13 @@ def area_at(placed, face, point, color=None, reach=0.3):
     rings = [[[round(x, 4), round(y, 4)] for x, y in piece.exterior.coords]]
     rings += [[[round(x, 4), round(y, 4)] for x, y in r.coords] for r in piece.interiors]
     return rings, color
+
+
+def onto(V, F, face):
+    """(V, F) of a part extruded in the face's frame, on the object."""
+    if face.wrap is not None:
+        return face.wrap.apply(V, F)
+    return to_object(V, face), F
 
 
 def to_object(V, face):

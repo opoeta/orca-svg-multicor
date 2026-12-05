@@ -195,6 +195,7 @@
   "face.back": "Tył",
   "face.left": "Lewo",
   "face.right": "Prawo",
+  "face.cylinder": "Walec (rozwinięty)",
   "face.slanted": "Skos",
   "face.inner": "{dir} (wewnętrzna)",
   "face.label": "{dir} · {w} × {h} mm",

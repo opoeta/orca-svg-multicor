@@ -22,7 +22,7 @@ atribuídas aos seus filamentos.
   3MF padrão (com cores) para outros fatiadores e um STL por cor.
 - **Aplicar num projeto**: acrescenta as cores como novas peças de um objeto de
   um projeto salvo, na **superfície plana que você escolher** (o fundo de uma
-  bandeja, uma lateral, o lado de dentro de uma parede, a base...),
+  bandeja, uma lateral, o lado de dentro de uma parede, a base, ou em volta de um cilindro em pé...),
   **embutidas** (o objeto mantém a forma, a superfície muda de cor) ou **em
   relevo**, com a rotação que quiser. Funciona com os projetos que o
   OrcaSlicer e o Bambu Studio salvam hoje. O projeto é atualizado no próprio
@@ -101,7 +101,9 @@ direita e a ação principal no canto superior direito.
    - **Um objeto da mesa**: salve o projeto (Ctrl+S), escolha o objeto e a
      **superfície** onde o desenho vai. A lista traz todas as faces planas do
      objeto, com os nomes que você vê na mesa (*Topo*, *Frente*, *Frente
-     (interna)* para o lado de dentro da parede da frente...) e o tamanho; de
+     (interna)* para o lado de dentro da parede da frente...) e o tamanho, e o
+     lado de fora de cilindros em pé (*Cilindro (desenrolado)*: o desenho é
+     posicionado na superfície aberta e envolve a peça); de
      início fica a face apoiada na mesa (o desenho nas primeiras camadas). A
      visualização **No objeto** mostra essa face como o OrcaSlicer mostra,
      girada como o objeto está na mesa (o fundo como na vista de baixo dele,

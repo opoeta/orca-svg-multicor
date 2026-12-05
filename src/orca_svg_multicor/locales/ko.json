@@ -195,6 +195,7 @@
   "face.back": "뒷면",
   "face.left": "왼쪽 면",
   "face.right": "오른쪽 면",
+  "face.cylinder": "원통 (전개)",
   "face.slanted": "경사면",
   "face.inner": "{dir} (안쪽)",
   "face.label": "{dir} · {w} × {h} mm",

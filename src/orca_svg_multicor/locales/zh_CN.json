@@ -195,6 +195,7 @@
   "face.back": "后面",
   "face.left": "左面",
   "face.right": "右面",
+  "face.cylinder": "圆柱面（展开）",
   "face.slanted": "斜面",
   "face.inner": "{dir}（内侧）",
   "face.label": "{dir} · {w} × {h} mm",

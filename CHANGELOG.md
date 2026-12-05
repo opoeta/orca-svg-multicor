@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.18.0
+
+### Added
+- Apply on the outside of upright cylinders: the surface is shown unrolled
+  ("Cylinder (unrolled)"), the design is placed and painted there and wraps
+  around the object, inlaid or raised, following its facets. The design does
+  not cross the seam at the back; holes and cones are not offered.
+
 ## 3.17.4
 
 ### Fixed

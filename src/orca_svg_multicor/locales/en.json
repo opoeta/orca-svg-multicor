@@ -195,6 +195,7 @@
   "face.back": "Back",
   "face.left": "Left",
   "face.right": "Right",
+  "face.cylinder": "Cylinder (unrolled)",
   "face.slanted": "Slanted",
   "face.inner": "{dir} (inner)",
   "face.label": "{dir} · {w} × {h} mm",

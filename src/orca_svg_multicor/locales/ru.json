@@ -195,6 +195,7 @@
   "face.back": "Зад",
   "face.left": "Слева",
   "face.right": "Справа",
+  "face.cylinder": "Цилиндр (развёртка)",
   "face.slanted": "Наклонная",
   "face.inner": "{dir} (внутренняя)",
   "face.label": "{dir} · {w} × {h} mm",

@@ -195,6 +195,7 @@
   "face.back": "Dietro",
   "face.left": "Sinistra",
   "face.right": "Destra",
+  "face.cylinder": "Cilindro (sviluppato)",
   "face.slanted": "Inclinata",
   "face.inner": "{dir} (interna)",
   "face.label": "{dir} · {w} × {h} mm",

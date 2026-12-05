@@ -195,6 +195,7 @@
   "face.back": "Arka",
   "face.left": "Sol",
   "face.right": "Sağ",
+  "face.cylinder": "Silindir (açılmış)",
   "face.slanted": "Eğik",
   "face.inner": "{dir} (iç)",
   "face.label": "{dir} · {w} × {h} mm",

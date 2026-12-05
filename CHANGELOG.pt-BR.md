@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) · **Português (Brasil)**
 
+## 3.18.0
+
+### Adicionado
+- Aplicar no lado de fora de cilindros em pé: a superfície aparece aberta
+  ("Cilindro (desenrolado)"), o desenho é posicionado e pintado ali e envolve
+  a peça, embutido ou em relevo, seguindo as facetas. O desenho não atravessa
+  a emenda atrás; furos e cones não são oferecidos.
+
 ## 3.17.4
 
 ### Corrigido

@@ -27,8 +27,7 @@ from .errors import Cancelled, EngineError, ProjectError, SvgError
 from .geometry import Frame
 from .i18n import Translator
 from .options import Options, _i
-from .faces import (area_at, context_dict, default_face, paint, place, planar_faces, silhouettes,
-                    to_object)
+from .faces import (area_at, context_dict, default_face, onto, paint, place, planar_faces, silhouettes)
 from .project3mf import Project
 from .svgread import read_svg
 from .threemf import Part, write_3mf
@@ -300,8 +299,8 @@ def build_parts(regions, opts, choices, tr, rep, z0=0.0, dx=0.0, dy=0.0,
                 filaments=None, with_base=False, transform=None, thickness=None):
     """
     Extrudes every enabled color (and the base plate) into Parts.
-    `transform` maps the extruded vertices (N x 3) into the object, when the
-    parts go on a face of an existing object.
+    `transform(V, F)` puts the extruded mesh on the object, when the parts go
+    on a face of an existing object.
     """
     order = ordered(regions)
     fils = _default_filaments(order, filaments)
@@ -340,7 +339,7 @@ def build_parts(regions, opts, choices, tr, rep, z0=0.0, dx=0.0, dy=0.0,
         V[:, 0] += dx
         V[:, 1] += dy
         if transform is not None:
-            V = transform(V)
+            V, F = transform(V, F)
         parts.append(Part(name, V, F, shown, fil))
     if not parts:
         raise EngineError("error.nothing_selected")
@@ -647,7 +646,8 @@ def apply_to_project(svg_path, project_path, object_id, out_path, opts,
     thickness, start = layer_plan(opts, project.layer_heights(obj.id), on_bed)
     if opts.fit != "inlay":
         start = 0.0
-    depth = float((V_obj @ face.normal).max() - (V_obj @ face.normal).min())
+    depth = (face.wrap.radius if face.wrap else
+             float((V_obj @ face.normal).max() - (V_obj @ face.normal).min()))
     if opts.fit == "inlay" and thickness + start > depth:
         rep.warn("warn.too_thick")
 
@@ -667,7 +667,7 @@ def apply_to_project(svg_path, project_path, object_id, out_path, opts,
     project_fils = project.filaments()
     parts = build_parts(placed, opts, choices, tr, rep, z0=z0,
                         filaments=filaments or project_fils, with_base=False,
-                        transform=lambda V: to_object(V, face), thickness=thickness)
+                        transform=lambda V, F: onto(V, F, face), thickness=thickness)
     if project_fils:
         beyond = [p.name for p in parts if p.extruder > len(project_fils)]
         if beyond:

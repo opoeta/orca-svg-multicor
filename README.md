@@ -23,7 +23,7 @@ assigned to your filaments.
   per color.
 - **Apply to a project**: adds the colors as new parts of an object in a saved
   project, on the flat **surface you choose** (the floor of a tray, a side, the
-  inside of a wall, the bottom...), **inlaid** (the object keeps its shape, the
+  inside of a wall, the bottom, or around an upright cylinder...), **inlaid** (the object keeps its shape, the
   surface changes color) or **raised**, rotated as you like. Works with the projects OrcaSlicer and Bambu
   Studio save today. The project is updated in place, its previous version
   kept as a backup, or a copy is written instead.
@@ -107,7 +107,9 @@ right, the main action at the top right.
    - **An object on the plate**: save the project (Ctrl+S), pick the object
      and the **surface** the design goes on. The list has every flat face of
      the object, named as you see them on the plate (*Top*, *Front*,
-     *Front (inner)* for the inside of the front wall...) with their size; the
+     *Front (inner)* for the inside of the front wall...) with their size, and
+     the outside of upright cylinders (*Cylinder (unrolled)*: the design is
+     placed on the flattened surface and wraps around it); the
      face lying on the bed is chosen at first (the design in the first
      layers). The **On the object** view shows that face as OrcaSlicer does,
      turned like the object on the plate (the bottom as in its bottom view,
@@ -225,6 +227,7 @@ OrcaSlicer:
 | `threemf.py` | OrcaSlicer/Bambu project layout and standard 3MF writers |
 | `project3mf.py` | reading and editing saved projects |
 | `faces.py` | the flat surfaces of an object, placing a design on one |
+| `cylinders.py` | upright cylinders: unrolling them, wrapping the design back |
 | `engine.py` | analyze / generate / apply pipeline |
 | `service.py` | messages between the page and the engine, translated |
 | `host.py` | OrcaSlicer host API, native pickers, log |

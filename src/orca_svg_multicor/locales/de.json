@@ -195,6 +195,7 @@
   "face.back": "Hinten",
   "face.left": "Links",
   "face.right": "Rechts",
+  "face.cylinder": "Zylinder (abgewickelt)",
   "face.slanted": "Schräg",
   "face.inner": "{dir} (innen)",
   "face.label": "{dir} · {w} × {h} mm",
