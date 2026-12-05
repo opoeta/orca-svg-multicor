@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.17.4
+
+### Fixed
+- Linux: the default output folder under `~/.config` was refused because it
+  contains "conf". Folder names are now compared whole, as OrcaSlicer does.
+
 ## 3.17.3
 
 ### Added

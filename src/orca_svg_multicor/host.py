@@ -19,23 +19,28 @@ import threading
 from .colors import normalize_hex
 
 APP_DIR_NAME = "OrcaSlicer"
-# OrcaSlicer's audit hook refuses plugins any path with one of these words in a
-# file or folder name (it guards OrcaSlicer.conf, certificates and credentials),
-# before it even looks at the allowed folders. Nothing the plugin ships or
-# writes may contain them.
-DENIED_WORDS = ("secret", "cert", "conf")
+# OrcaSlicer's audit hook refuses plugins any path with a file or folder named
+# like this, or a .conf/.ini file (it guards OrcaSlicer.conf, certificates and
+# credentials), before it even looks at the allowed folders.
+DENIED_NAMES = ("secret", "secrets", "cert", "certs", "certificate", "certificates", "conf", "config")
 PLUGIN_DIR_NAME = "svg_multicor"
 LOG_MAX_BYTES = 1024 * 1024
 PICKER_TIMEOUT = 600
 
 
-def denied_name(path):
+def denied_name(path, data_dir=None):
     """The file or folder name in `path` OrcaSlicer will refuse to a plugin, or None."""
     if not path:
         return None
-    for part in re.split(r"[\\/]+", os.path.abspath(str(path))):
+    full = os.path.realpath(str(path))
+    root = os.path.join(os.path.realpath(data_dir or orca_data_dir()), "")
+    # inside OrcaSlicer's data folder only what is below it counts: the folder itself
+    # may sit under a "config" folder (Flatpak)
+    if os.path.normcase(full).startswith(os.path.normcase(root)):
+        full = full[len(root):]
+    for part in re.split(r"[\\/]+", full):
         low = part.lower()
-        if any(w in low for w in DENIED_WORDS):
+        if low in DENIED_NAMES or low.endswith((".conf", ".ini")):
             return part
     return None
 

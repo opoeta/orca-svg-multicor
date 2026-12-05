@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **Português (Brasil)**
 
+## 3.17.4
+
+### Corrigido
+- Linux: a pasta de saída padrão em `~/.config` era recusada por conter
+  "conf". Os nomes de pasta agora são comparados inteiros, como no OrcaSlicer.
+
 ## 3.17.3
 
 ### Adicionado

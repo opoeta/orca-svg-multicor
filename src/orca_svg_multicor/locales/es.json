@@ -287,7 +287,7 @@
   "error.no_window": "Esta versión de OrcaSlicer no puede abrir ventanas de plugins. Use la página SVG Multicolor en su lugar.",
   "error.unknown_action": "Acción desconocida: {action}",
   "error.unexpected": "Error inesperado: {detail}",
-  "error.denied_name": "OrcaSlicer no permite que los plugins usen archivos o carpetas cuyo nombre contenga «conf», «cert» o «secret»: {path}. Cambie el nombre o mueva el archivo a otra carpeta.",
+  "error.denied_name": "OrcaSlicer no permite a los plugins usar carpetas llamadas “conf”, “config”, “cert” o “secret”, ni archivos .conf/.ini: {path}. Cambia el nombre o mueve el archivo a otra carpeta.",
   "error.permission": "OrcaSlicer impidió que el plugin accediera a un archivo ({detail}). Si rechazó una solicitud de permiso, permítala la próxima vez o use un archivo en otra carpeta.",
   "error.deps_blocked": "OrcaSlicer no deja que el complemento cargue sus bibliotecas (numpy, shapely) en este momento. Reinicie OrcaSlicer: el complemento las carga cuando OrcaSlicer se abre.",
 

@@ -287,7 +287,7 @@
   "error.no_window": "Ta wersja OrcaSlicer nie może otwierać okien wtyczek. Użyj zamiast tego strony SVG Multicolor.",
   "error.unknown_action": "Nieznana akcja: {action}",
   "error.unexpected": "Nieoczekiwany błąd: {detail}",
-  "error.denied_name": "OrcaSlicer nie pozwala wtyczkom używać plików ani folderów, których nazwa zawiera „conf”, „cert” lub „secret”: {path}. Zmień nazwę lub przenieś plik do innego folderu.",
+  "error.denied_name": "OrcaSlicer nie pozwala wtyczkom używać folderów o nazwie „conf”, „config”, „cert” lub „secret” ani plików .conf/.ini: {path}. Zmień nazwę lub przenieś plik.",
   "error.permission": "OrcaSlicer zablokował wtyczce dostęp do pliku ({detail}). Jeśli odrzucono prośbę o uprawnienia, zezwól następnym razem albo użyj pliku z innego folderu.",
   "error.deps_blocked": "OrcaSlicer nie pozwala wtyczce wczytać jej bibliotek (numpy, shapely) w tej chwili. Uruchom ponownie OrcaSlicer: wtyczka wczytuje je przy starcie OrcaSlicer.",
 

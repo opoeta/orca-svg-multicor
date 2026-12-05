@@ -287,7 +287,7 @@
   "error.no_window": "Ця збірка OrcaSlicer не може відкривати вікна плагінів. Скористайтеся сторінкою SVG Multicolor.",
   "error.unknown_action": "Невідома дія: {action}",
   "error.unexpected": "Неочікувана помилка: {detail}",
-  "error.denied_name": "OrcaSlicer не дозволяє плагінам використовувати файли й теки, у назві яких є «conf», «cert» або «secret»: {path}. Перейменуйте або перемістіть файл до іншої теки.",
+  "error.denied_name": "OrcaSlicer не дозволяє плагінам теки з назвою «conf», «config», «cert» чи «secret» і файли .conf/.ini: {path}. Перейменуйте або перемістіть файл.",
   "error.permission": "OrcaSlicer заборонив плагіну доступ до файлу ({detail}). Якщо ви відхилили запит на дозвіл, дозвольте наступного разу або використайте файл з іншої теки.",
   "error.deps_blocked": "OrcaSlicer зараз не дозволяє плагіну завантажити його бібліотеки (numpy, shapely). Перезапустіть OrcaSlicer: плагін завантажує їх під час запуску OrcaSlicer.",
 
