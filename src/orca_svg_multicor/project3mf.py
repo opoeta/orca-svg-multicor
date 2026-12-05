@@ -32,6 +32,7 @@ _C = "{%s}" % CORE_NS
 _P = "{%s}" % PROD_NS
 CONFIG = "Metadata/model_settings.config"
 PROJECT_SETTINGS = "Metadata/project_settings.config"
+PAINT = "paint_color"                   # OrcaSlicer's color painting, per triangle
 
 
 def _norm(path):
@@ -257,6 +258,72 @@ class Project:
             Fs.append(F + off)
             off += len(V)
         return np.concatenate(Vs), np.concatenate(Fs)
+
+    def _meshes(self, model_name, obj_el, matrix, out, depth=0):
+        """Appends (model file, <object> id, <mesh>, matrix) of every mesh under obj_el."""
+        if depth > 16:
+            return
+        mesh = obj_el.find(_C + "mesh")
+        if mesh is not None:
+            out.append((model_name, obj_el.get("id"), mesh, matrix))
+            return
+        comps = obj_el.find(_C + "components")
+        for c in comps.findall(_C + "component") if comps is not None else ():
+            sub_model = _norm(c.get(_P + "path") or "") or model_name
+            sub = self._object_el(sub_model, c.get("objectid"))
+            config = self._config_object(obj_el.get("id")) if depth == 0 else None
+            part = config.find("part[@id='%s']" % c.get("objectid")) if config is not None else None
+            if sub is None or (part is not None and part.get("subtype", "normal_part") != "normal_part"):
+                continue                        # modifiers and negative parts are not painted
+            self._meshes(sub_model, sub, matrix @ _matrix(c.get("transform")), out, depth + 1)
+
+    def paint(self, oid, codes):
+        """
+        Writes color painting on the triangles of object `oid`. codes(V, F,
+        old, mirrored) gets each mesh in object coordinates with its present
+        paint strings and returns {triangle index: new string}. Returns how
+        many triangles changed.
+        """
+        el = self._object_el(self.root_name, oid)
+        if el is None:
+            raise ProjectError("error.project_no_object", id=oid)
+        meshes = []
+        self._meshes(self.root_name, el, np.eye(4), meshes)
+        done, total = set(), 0
+        for model, mesh_id, mesh, matrix in meshes:
+            if (model, mesh_id) in done:        # a mesh used twice has one painting
+                continue
+            done.add((model, mesh_id))
+            V = np.array([(float(v.get("x")), float(v.get("y")), float(v.get("z")))
+                          for v in mesh.find(_C + "vertices")], dtype=float).reshape(-1, 3)
+            ts = list(mesh.find(_C + "triangles"))
+            F = np.array([(int(t.get("v1")), int(t.get("v2")), int(t.get("v3"))) for t in ts],
+                         dtype=np.int64).reshape(-1, 3)
+            if not len(F):
+                continue
+            new = codes(V @ matrix[:3, :3].T + matrix[:3, 3], F, [t.get(PAINT) or "" for t in ts],
+                        np.linalg.det(matrix[:3, :3]) < 0)
+            if new:
+                self._write_paint(model, mesh_id, len(F), new)
+                total += len(new)
+        self._trees.clear()
+        return total
+
+    def _write_paint(self, model, mesh_id, count, new):
+        text = self.text(model)
+        span = self._object_span(text, mesh_id)
+        if span is None:
+            raise ProjectError("error.project_read", detail=model)
+        pieces = re.split(r"(<triangle\b[^>]*>)", text[span[0]:span[1]])
+        if len(pieces) // 2 != count:
+            raise ProjectError("error.project_read", detail=model)
+        for i, code in new.items():
+            tag = re.sub(r'\s+%s="[^"]*"' % PAINT, "", pieces[2 * i + 1])
+            end = "/>" if tag.endswith("/>") else ">"
+            attr = ' %s="%s"' % (PAINT, code) if code else ""
+            pieces[2 * i + 1] = tag[:-len(end)].rstrip() + attr + end
+        text = text[:span[0]] + "".join(pieces) + text[span[1]:]
+        self.files[_norm(model)] = text.encode("utf-8")
 
     def filaments(self):
         """

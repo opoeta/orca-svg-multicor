@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) · **Português (Brasil)**
 
+## 3.19.0
+
+### Adicionado
+- Decalques em qualquer forma, como um boneco: em "Superfície", "Decalque:
+  frente", trás, esquerda, direita ou topo projeta o desenho daquele lado sobre
+  o que se vê primeiro, e grava como pintura de cores do OrcaSlicer (a malha
+  não muda, e dá para retocar no OrcaSlicer). Encaixe e espessura não se
+  aplicam; áreas inclinadas esticam o desenho.
+
 ## 3.18.0
 
 ### Adicionado

@@ -109,7 +109,10 @@ right, the main action at the top right.
      the object, named as you see them on the plate (*Top*, *Front*,
      *Front (inner)* for the inside of the front wall...) with their size, and
      the outside of upright cylinders (*Cylinder (unrolled)*: the design is
-     placed on the flattened surface and wraps around it); the
+     placed on the flattened surface and wraps around it), and **decals** for any
+     shape, a figurine included (*Decal: front*, back, a side or the top: the
+     design is projected from that side and written as color painting, which you
+     can touch up in OrcaSlicer; fit and thickness do not apply); the
      face lying on the bed is chosen at first (the design in the first
      layers). The **On the object** view shows that face as OrcaSlicer does,
      turned like the object on the plate (the bottom as in its bottom view,
@@ -228,6 +231,7 @@ OrcaSlicer:
 | `project3mf.py` | reading and editing saved projects |
 | `faces.py` | the flat surfaces of an object, placing a design on one |
 | `cylinders.py` | upright cylinders: unrolling them, wrapping the design back |
+| `decal.py` | projecting a design onto any shape as color painting |
 | `engine.py` | analyze / generate / apply pipeline |
 | `service.py` | messages between the page and the engine, translated |
 | `host.py` | OrcaSlicer host API, native pickers, log |

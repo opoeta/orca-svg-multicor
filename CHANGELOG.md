@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.19.0
+
+### Added
+- Decals on any shape, a figurine included: in "Surface", "Decal: front",
+  back, left, right or top projects the design from that side onto what is
+  seen first, and writes it as OrcaSlicer color painting (the mesh is not
+  changed, and the paint can be touched up in OrcaSlicer). Fit and thickness
+  do not apply; steep areas stretch the design.
+
 ## 3.18.0
 
 ### Added

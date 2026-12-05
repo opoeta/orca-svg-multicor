@@ -103,7 +103,10 @@ direita e a ação principal no canto superior direito.
      objeto, com os nomes que você vê na mesa (*Topo*, *Frente*, *Frente
      (interna)* para o lado de dentro da parede da frente...) e o tamanho, e o
      lado de fora de cilindros em pé (*Cilindro (desenrolado)*: o desenho é
-     posicionado na superfície aberta e envolve a peça); de
+     posicionado na superfície aberta e envolve a peça), e **decalques** para
+     qualquer forma, como um boneco (*Decalque: frente*, trás, um lado ou o topo:
+     o desenho é projetado daquele lado e gravado como pintura, que dá para
+     retocar no OrcaSlicer; encaixe e espessura não se aplicam); de
      início fica a face apoiada na mesa (o desenho nas primeiras camadas). A
      visualização **No objeto** mostra essa face como o OrcaSlicer mostra,
      girada como o objeto está na mesa (o fundo como na vista de baixo dele,

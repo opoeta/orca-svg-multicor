@@ -593,7 +593,7 @@ class Service:
     def _finish(self, action, dest, report, reopen=False, text=None):
         bad = [r["name"] for r in report if not r["watertight"]]
         for r in report:
-            self.info(self.tr("log.part", name=r["name"], color=r["color"],
+            self.info(self.tr("log.painted" if r.get("paint") else "log.part", name=r["name"], color=r["color"],
                               filament=r["filament"], faces=r["faces"],
                               volume=f"{r['volume_mm3']:.1f}"))
         if bad:

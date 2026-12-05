@@ -27,6 +27,9 @@ from .errors import Cancelled, EngineError, ProjectError, SvgError
 from .geometry import Frame
 from .i18n import Translator
 from .options import Options, _i
+import shapely
+
+from . import decal
 from .faces import (area_at, context_dict, default_face, onto, paint, place, planar_faces, silhouettes)
 from .project3mf import Project
 from .svgread import read_svg
@@ -489,7 +492,8 @@ def plate_matches_file(plate_items, file_objects, ids, tol=0.05):
 
 def object_faces(project, obj, mesh=None):
     V, F = mesh if mesh is not None else project.object_mesh(obj.id)
-    return planar_faces(V, F, world=obj.item_matrix)
+    faces = planar_faces(V, F, world=obj.item_matrix)
+    return faces + decal.views(V, obj.item_matrix, len(faces))
 
 
 def face_name(tr, face):
@@ -663,6 +667,9 @@ def apply_to_project(svg_path, project_path, object_id, out_path, opts,
         rep.log("log.paint", n=len(paint_ops))
     if not placed:
         raise EngineError("error.nothing_on_face")
+    if decal.is_decal(face):
+        return _paint_decal(project, obj, face, (V_obj, F_obj), placed, opts, choices,
+                            filaments, tr, rep, out_path)
     z0 = -(thickness + start) if opts.fit == "inlay" else 0.0
     project_fils = project.filaments()
     parts = build_parts(placed, opts, choices, tr, rep, z0=z0,
@@ -689,6 +696,50 @@ def apply_to_project(svg_path, project_path, object_id, out_path, opts,
     project.save(out_path)
     rep.progress(1.0, "progress.done")
     return out_path, report(parts)
+
+
+def _paint_decal(project, obj, face, mesh, placed, opts, choices, filaments, tr, rep, out_path):
+    """The design projected onto the object from the face's side, written as color painting."""
+    project_fils = project.filaments()
+    filaments = filaments or project_fils
+    order = ordered(placed)
+    if choices and not (set(choices) & set(order)):
+        raise EngineError("error.stale_colors")
+    fils = _default_filaments(order, filaments)
+    selected = []
+    for i, c in enumerate(order, start=1):
+        name, fil, enabled, shown = _choice(choices, c, i, tr, fils, filaments)
+        if enabled:
+            selected.append((c, name, fil, shown))
+    if not selected:
+        raise EngineError("error.nothing_selected")
+    regions = {}
+    for c, _name, fil, _shown in selected:
+        regions[fil] = shapely.union_all(list(placed[c]) + ([regions[fil]] if fil in regions else []))
+    rep.progress(0.9, "progress.mesh", name=face_name(tr, face))
+    painter = decal.Painter(face, regions, *mesh)
+    changed = project.paint(obj.id, painter.codes)
+    if not changed:
+        raise EngineError("error.nothing_on_face")
+    rep.warn("warn.decal")
+    if project_fils:
+        beyond = [name for _c, name, fil, _s in selected if fil > len(project_fils)]
+        if beyond:
+            rep.warn("warn.project_filaments", n=len(project_fils), names=", ".join(beyond))
+        if opts.project_colors:
+            chosen = {}
+            for _c, _name, fil, shown in selected:
+                if fil <= len(project_fils):
+                    chosen.setdefault(fil, shown)
+            if project.set_filament_colors(chosen):
+                rep.log("log.project_colors", n=len(chosen))
+    rep.progress(0.96, "progress.writing")
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    project.save(out_path)
+    rep.progress(1.0, "progress.done")
+    return out_path, [{"name": name, "color": shown, "filament": fil, "faces": painter.painted.get(fil, 0),
+                       "volume_mm3": 0.0, "watertight": True, "paint": True}
+                      for _c, name, fil, shown in selected]
 
 
 def project_output_path(project_path, out_dir):
