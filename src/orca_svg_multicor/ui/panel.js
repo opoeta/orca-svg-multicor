@@ -221,7 +221,16 @@
     return plan;
   }
 
+  // a decal is paint: it has no thickness, and nothing to inlay or raise
+  function onDecal() {
+    var f = S.target === 'plate' && selectedFace();
+    return !!f && String(f.dir).indexOf('decal_') === 0;
+  }
+
   function updateLayers() {
+    var decal = onDecal();
+    $('thickness_row').hidden = decal;
+    $('fit_row').hidden = decal;
     var layers = $('thickness_mode').value === 'layers';
     $('thickness_mm_box').hidden = layers;
     $('thickness_layers').hidden = !layers;
@@ -234,7 +243,7 @@
     }
     if (p.above) parts.push(t('layer.starts', { mm: fmt(p.h1, 2) }));
     note.textContent = parts.join(' · ');
-    note.hidden = !parts.length;
+    note.hidden = decal || !parts.length;
   }
 
   // the file's own size needs no number
@@ -891,6 +900,7 @@
     if (!face) return;
     face.context = m.context;
     face.context_bounds = m.context_bounds;
+    face.relief = m.relief;
     if (selectedFace() === face && currentView() === 'placement') renderPlacement();
   }
 
@@ -949,8 +959,14 @@
       var caption = [];
       if (face.seen && viewKeys(face.seen)) caption.push(t(SEEN[face.seen], { keys: viewKeys(face.seen) }));
       if (viewTurn()) caption.push(t('place.turned', { deg: viewTurn() }));
+      if (face.relief) caption.push(t('place.relief'));
       var seen = caption.length ? '<div class="seen">' + esc(caption.join(' \u00b7 ')) + '</div>' : '';
       var context = face.context ? '<path class="context" d="' + face.context + '"/>' : '';
+      var relief = '';
+      if (face.relief) {                 // the object under a decal: shaded, stretched areas tinted
+        relief = '<image href="' + face.relief + '" x="' + fb[0] + '" y="' + fb[1] + '" width="' +
+                 (fb[2] - fb[0]).toFixed(2) + '" height="' + (fb[3] - fb[1]).toFixed(2) + '" preserveAspectRatio="none"/>';
+      }
       var design = '';
       if (a) {
         var g = '<g class="dz">' + designPaths(a) + '</g>';
@@ -962,7 +978,8 @@
         '" preserveAspectRatio="xMidYMid meet"><defs><clipPath id="svgm_face">' +
         '<path clip-rule="evenodd" d="' + face.outline + '"/></clipPath></defs>' +
         '<g class="turn" transform="rotate(' + turn.toFixed(3) + ')">' + context +
-        '<path class="face" fill-rule="evenodd" d="' + face.outline + '"/>' + design +
+        '<path class="face" fill-rule="evenodd" d="' + face.outline + '"/>' + relief +
+        (relief ? '<g class="on-relief">' + design + '</g>' : design) +
         '<g class="paint" clip-path="url(#svgm_face)"></g><circle class="brush-ring" visibility="hidden"/>' +
         '<path class="face-edge" d="' + face.outline + '"/></g>' + sides + '</svg>' + seen;
       S.handleSize = Math.max(w, h) * 0.035;
@@ -1775,6 +1792,7 @@
     $('wiz_project_box').hidden = !plate;
     $('wiz_plate_box').hidden = !(plate && selectedFace());
     $('wiz_first_layer_row').hidden = $('first_layer_row').hidden;
+    $('wiz_thickness_box').hidden = $('thickness_row').hidden;
     var p = num($('precision_mm').value, 0), d = num($('min_detail_mm').value, 0);
     each('#wiz_simplify button', function (b) {
       var preset = SIMPLIFY[b.getAttribute('data-preset')];

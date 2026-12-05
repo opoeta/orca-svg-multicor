@@ -14,6 +14,10 @@ one hex digit per node, written last digit first. A leaf is a filament number
 (0: not painted); a node splits 1, 2 or 3 sides at their middles.
 """
 
+import base64
+import struct
+import zlib
+
 import numpy as np
 import shapely
 
@@ -24,6 +28,8 @@ VIEWS = (("front", (0, -1, 0)), ("back", (0, 1, 0)), ("left", (-1, 0, 0)),
 MIN_FACING = 0.15             # cosine: triangles seen nearly edge-on are left alone
 RESOLUTION = 0.25             # mm: color borders are split down to edges this short
 MAX_DEPTH = 10
+STRETCHED = 0.5               # cosine: here the design comes out twice as long, or more
+PICTURE = 600                 # px: the longer side of the relief picture
 
 
 def is_decal(face):
@@ -60,6 +66,48 @@ def views(V, world, first_id):
         f.seen, f.sides = _screen(rot, f.normal)
         out.append(f)
     return out
+
+
+# ----------------------------------------------------------------------------
+# what the page shows under the design
+# ----------------------------------------------------------------------------
+def _png(rgba):
+    h, w = rgba.shape[:2]
+    raw = b"".join(b"\0" + rgba[j].tobytes() for j in range(h))
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def relief(face, V, F):
+    """
+    {"relief": data URI} of a decal face: the object (V, F) seen from that
+    side, shaded; orange where the design stretches, red where it is not
+    painted (seen nearly edge-on). It covers the face's rectangle.
+    """
+    basis = np.stack([face.u, face.v, face.normal], axis=1)
+    pts = ((np.asarray(V, dtype=float) - face.origin) @ basis)[np.asarray(F)]
+    normal = np.cross(pts[:, 1] - pts[:, 0], pts[:, 2] - pts[:, 0])
+    length = np.linalg.norm(normal, axis=1)
+    front = (length > 1e-12) & (normal[:, 2] > 0)
+    pts, facing = pts[front], normal[front, 2] / length[front]
+    if not len(pts):
+        return {}
+    depth = _Depth(pts, face.polygon.bounds, finest=0.02, cells=float(PICTURE))
+    who = depth.who[::-1]                                   # the picture's first row is the top
+    shown = who >= 0
+    c = facing[who[shown]]
+    gray = 70 + 160 * c
+    color = np.stack([gray, gray, gray], axis=1)
+    for limit, tint in ((STRETCHED, (255, 150, 30)), (MIN_FACING, (220, 50, 50))):
+        color[c < limit] = color[c < limit] * 0.35 + np.array(tint) * 0.65
+    rgba = np.zeros(who.shape + (4,), dtype=np.uint8)
+    rgba[shown, :3] = color.astype(np.uint8)
+    rgba[shown, 3] = 255
+    return {"relief": "data:image/png;base64," + base64.b64encode(_png(rgba)).decode("ascii")}
 
 
 # ----------------------------------------------------------------------------
@@ -126,10 +174,10 @@ def children(tri, sides, special):
 class _Depth:
     """What is seen first from the face's side, on a grid over the design."""
 
-    def __init__(self, pts, box):
+    def __init__(self, pts, box, finest=RESOLUTION, cells=1200.0):
         """pts: (n, 3, 3) triangles as (x, y, depth) in the face's frame."""
         x0, y0, x1, y1 = box
-        self.step = max(RESOLUTION, max(x1 - x0, y1 - y0) / 1200.0)
+        self.step = max(finest, max(x1 - x0, y1 - y0) / cells)
         self.x0, self.y0 = x0, y0
         nx = int((x1 - x0) / self.step) + 1
         ny = int((y1 - y0) / self.step) + 1

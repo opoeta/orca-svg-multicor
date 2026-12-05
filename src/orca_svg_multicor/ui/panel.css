@@ -144,6 +144,7 @@ button.tag.reset { background: transparent; color: var(--accent); border-color: 
 .stage .face { fill: var(--line); fill-opacity: .55; }
 .stage .face-edge { fill: none; stroke: var(--muted); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .stage .ghost { opacity: .22; }
+.stage .on-relief { opacity: .8; }       /* the shape shows through */
 .stage .context { fill: var(--line); fill-opacity: .16; stroke: var(--muted); stroke-opacity: .55; stroke-width: 1;
                   stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .stage .side { fill: var(--muted); }

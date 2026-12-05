@@ -164,6 +164,7 @@
   "place.turn": "表示を 90° 回転（表示のみ: 結果は変わりません）",
   "place.turn_short": "表示を回転",
   "place.turned": "表示を {deg}° 回転済み",
+  "place.relief": "陰影: オブジェクトの形。オレンジ: デザインが伸びる。赤: 塗られない。",
   "paint.tools": "ペイント",
   "paint.move": "デザインの移動とサイズ変更",
   "paint.pick": "色をコピー（ブラシやバケツで Ctrl + クリックでも可）",

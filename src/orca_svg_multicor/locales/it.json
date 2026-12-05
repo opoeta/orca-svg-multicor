@@ -164,6 +164,7 @@
   "place.turn": "Ruota la vista di 90° (solo la visualizzazione: il risultato non cambia)",
   "place.turn_short": "Ruota vista",
   "place.turned": "vista ruotata di {deg}°",
+  "place.relief": "Ombreggiatura: la forma dell’oggetto. Arancione: il disegno si allunga. Rosso: non dipinto.",
   "paint.tools": "Pittura",
   "paint.move": "Sposta e ridimensiona il disegno",
   "paint.pick": "Copia un colore (o Ctrl + clic con pennello o secchiello)",

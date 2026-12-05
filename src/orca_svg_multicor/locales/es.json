@@ -164,6 +164,7 @@
   "place.turn": "Girar la vista 90° (solo cómo se ve: el resultado no cambia)",
   "place.turn_short": "Girar vista",
   "place.turned": "vista girada {deg}°",
+  "place.relief": "Sombreado: la forma del objeto. Naranja: el diseño se estira. Rojo: no se pinta.",
   "paint.tools": "Pintura",
   "paint.move": "Mover y redimensionar el diseño",
   "paint.pick": "Copiar un color (o Ctrl + clic con el pincel o el cubo)",

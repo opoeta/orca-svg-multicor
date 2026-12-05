@@ -109,3 +109,22 @@ def test_painting_again_keeps_the_paint_outside_the_design(tmp_path):
     both, where = painted_area(second, oid, face)
     assert sum(both.values()) == pytest.approx(2 * sum(left.values()), rel=0.03)
     assert where[:, 0].min() < -8 and where[:, 0].max() > 8
+
+
+def test_relief_shades_and_marks_stretched_areas():
+    import base64, struct, zlib
+    import numpy as np
+    from orca_svg_multicor import decal
+    # seen from above: a flat square and, beside it, a steep one
+    V = np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0],
+                  [20, 0, 25], [20, 10, 25]], dtype=float)
+    F = np.array([[0, 1, 2], [0, 2, 3], [1, 4, 5], [1, 5, 2]])
+    top = next(f for f in decal.views(V, None, 0) if f.direction == "decal_top")
+    png = base64.b64decode(decal.relief(top, V, F)["relief"].split(",", 1)[1])
+    w, h = struct.unpack(">II", png[16:24])
+    n = struct.unpack(">I", png[33:37])[0]
+    rows = np.frombuffer(zlib.decompress(png[41:41 + n]), np.uint8).reshape(h, 1 + 4 * w)
+    flat, steep = (rows[h // 2, 1 + 4 * x: 5 + 4 * x] for x in (w // 4, 3 * w // 4))
+    assert flat[3] == steep[3] == 255
+    assert flat[0] == flat[2]                       # gray
+    assert int(steep[0]) > int(steep[2]) + 50       # tinted

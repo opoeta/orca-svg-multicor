@@ -164,6 +164,7 @@
   "place.turn": "Tourner la vue de 90° (seulement l’affichage : le résultat ne change pas)",
   "place.turn_short": "Tourner la vue",
   "place.turned": "vue tournée de {deg}°",
+  "place.relief": "Ombrage : la forme de l’objet. Orange : le dessin s’étire. Rouge : non peint.",
   "paint.tools": "Peinture",
   "paint.move": "Déplacer et redimensionner le motif",
   "paint.pick": "Copier une couleur (ou Ctrl + clic avec le pinceau ou le pot)",

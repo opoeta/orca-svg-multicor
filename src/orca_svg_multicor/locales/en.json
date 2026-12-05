@@ -164,6 +164,7 @@
   "place.turn": "Turn the view 90° (only how it is shown: the result does not change)",
   "place.turn_short": "Turn view",
   "place.turned": "view turned {deg}°",
+  "place.relief": "Shading: the object’s shape. Orange: the design stretches. Red: not painted.",
   "paint.tools": "Painting",
   "paint.move": "Move and resize the design",
   "paint.pick": "Copy a color (or Ctrl + click with the brush or the bucket)",

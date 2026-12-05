@@ -164,6 +164,7 @@
   "place.turn": "将视图旋转 90°（仅改变显示：结果不变）",
   "place.turn_short": "旋转视图",
   "place.turned": "视图已旋转 {deg}°",
+  "place.relief": "阴影：对象的形状。橙色：图案会被拉伸。红色：不会上色。",
   "paint.tools": "绘制",
   "paint.move": "移动和缩放图案",
   "paint.pick": "复制颜色（或用画笔、油漆桶时按 Ctrl + 单击）",

@@ -41,7 +41,7 @@
       <p class="note" id="size_note" hidden></p>
       <label class="row"><span data-i18n="wiz.mirror">Mirror (left ↔ right)</span>
         <span class="ctl"><input type="checkbox" id="mirror" data-opt="mirror"></span></label>
-      <label class="row"><span data-i18n="opt.thickness">Color thickness</span>
+      <label class="row" id="thickness_row"><span data-i18n="opt.thickness">Color thickness</span>
         <span class="ctl">
           <span class="unit" data-unit="mm" id="thickness_mm_box"><input id="thickness_mm" type="number" min="0.04" step="0.04" data-opt="thickness_mm"></span>
           <input id="thickness_layers" type="number" min="1" max="500" step="1" data-opt="thickness_layers" hidden>
@@ -116,7 +116,7 @@
             <option value="include" data-i18n="layer.first_include">With the design</option>
             <option value="above" data-i18n="layer.first_above">The object's color only</option>
           </select></span></label>
-        <label class="row"><span data-i18n="apply.fit">Placement</span>
+        <label class="row" id="fit_row"><span data-i18n="apply.fit">Placement</span>
           <span class="ctl"><select id="fit" data-opt="fit">
             <option value="inlay" data-i18n="apply.fit_inlay">Inlaid in the surface</option>
             <option value="raised" data-i18n="apply.fit_raised">Raised on the surface</option>
@@ -283,6 +283,7 @@
               <button type="button" class="flat" data-preset="simple" data-i18n="wiz.simplify_simple">Simplified</button>
             </div>
             <p class="note" data-i18n="wiz.simplify_hint">Detailed keeps more of the drawing; Simplified cleans tips and slivers up to 0.6 mm.</p>
+            <div id="wiz_thickness_box">
             <h4 data-i18n="opt.thickness">Color thickness</h4>
             <div class="wiz-row">
               <span class="unit" data-unit="mm" id="wiz_thickness_mm_box"><input id="wiz_thickness_mm" type="number" min="0.04" step="0.04"></span>
@@ -290,6 +291,7 @@
               <select id="wiz_thickness_mode" data-i18n-aria="opt.thickness"></select>
             </div>
             <p class="note" id="wiz_layers_note"></p>
+            </div>
             <div id="wiz_plate_box">
               <h4 data-i18n="plate.surface">Surface</h4>
               <div class="wiz-row"><select id="wiz_face" data-i18n-aria="plate.surface"></select></div>

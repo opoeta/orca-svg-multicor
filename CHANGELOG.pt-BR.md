@@ -2,6 +2,17 @@
 
 [English](CHANGELOG.md) · **Português (Brasil)**
 
+## 3.20.0
+
+### Adicionado
+- Decalques: "No objeto" mostra o formato do objeto sombreado sob o desenho,
+  em laranja onde o desenho estica ao dobro ou mais e em vermelho onde não é
+  pintado.
+
+### Alterado
+- Decalques: "Encaixe" (embutido ou em relevo) e "Espessura das cores" ficam
+  ocultos, pois pintura não tem nenhum dos dois.
+
 ## 3.19.0
 
 ### Adicionado

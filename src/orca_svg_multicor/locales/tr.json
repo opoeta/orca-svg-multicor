@@ -164,6 +164,7 @@
   "place.turn": "Görünümü 90° döndür (yalnızca gösterim: sonuç değişmez)",
   "place.turn_short": "Görünümü döndür",
   "place.turned": "görünüm {deg}° döndürüldü",
+  "place.relief": "Gölgelendirme: nesnenin şekli. Turuncu: desen esner. Kırmızı: boyanmaz.",
   "paint.tools": "Boyama",
   "paint.move": "Tasarımı taşı ve boyutlandır",
   "paint.pick": "Renk kopyala (ya da fırça veya kovayla Ctrl + tıklama)",

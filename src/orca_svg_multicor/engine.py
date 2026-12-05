@@ -512,7 +512,16 @@ def load_faces(project_path, object_id):
     prj = Project(project_path)
     obj = prj.object(object_id)
     V, F = prj.object_mesh(obj.id)
-    return object_faces(prj, obj, (V, F)), silhouettes(V, F)
+    silhouette = silhouettes(V, F)
+    silhouette.mesh = (V, F)               # a decal face also shows the object's relief
+    return object_faces(prj, obj, (V, F)), silhouette
+
+
+def _context(face, silhouette):
+    d = context_dict(silhouette(face))
+    if decal.is_decal(face):
+        d.update(decal.relief(face, *silhouette.mesh))
+    return d
 
 
 def list_faces(project_path, object_id, loaded=None):
@@ -525,7 +534,7 @@ def list_faces(project_path, object_id, loaded=None):
     best = default_face(faces)
     out = [f.as_dict() for f in faces]
     if best is not None:
-        out[best.id].update(context_dict(silhouette(best)))
+        out[best.id].update(_context(best, silhouette))
     return {"faces": out, "default": best.id if best else None}
 
 
@@ -535,7 +544,7 @@ def face_context(loaded, face_id):
     face = next((f for f in faces if str(f.id) == str(face_id)), None)
     if face is None:
         raise EngineError("error.no_faces")
-    return context_dict(silhouette(face))
+    return _context(face, silhouette)
 
 
 # How far past the face a design may go: covering it, and this much more.

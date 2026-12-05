@@ -164,6 +164,7 @@
   "place.turn": "Girar a visualização 90° (só a forma de ver: o resultado não muda)",
   "place.turn_short": "Girar vista",
   "place.turned": "vista girada {deg}°",
+  "place.relief": "Sombreado: o formato do objeto. Laranja: o desenho estica. Vermelho: não é pintado.",
   "paint.tools": "Pintura",
   "paint.move": "Mover e redimensionar o desenho",
   "paint.pick": "Copiar uma cor (ou Ctrl + clique com o pincel ou o balde)",

@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.20.0
+
+### Added
+- Decals: "On the object" shows the object's shape shaded under the design,
+  orange where the design stretches to twice its length or more and red where
+  it is not painted.
+
+### Changed
+- Decals: "Placement" (inlaid or raised) and "Color thickness" are hidden, as
+  paint has neither.
+
 ## 3.19.0
 
 ### Added

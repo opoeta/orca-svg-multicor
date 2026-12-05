@@ -164,6 +164,7 @@
   "place.turn": "보기를 90° 회전(표시만 바뀌며 결과는 그대로)",
   "place.turn_short": "보기 회전",
   "place.turned": "보기 {deg}° 회전됨",
+  "place.relief": "음영: 객체의 모양. 주황: 디자인이 늘어남. 빨강: 칠해지지 않음.",
   "paint.tools": "칠하기",
   "paint.move": "디자인 이동 및 크기 조절",
   "paint.pick": "색 복사(또는 브러시·페인트통에서 Ctrl + 클릭)",

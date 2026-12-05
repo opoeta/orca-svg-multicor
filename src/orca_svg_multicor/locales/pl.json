@@ -164,6 +164,7 @@
   "place.turn": "Obróć widok o 90° (tylko podgląd: wynik się nie zmienia)",
   "place.turn_short": "Obróć widok",
   "place.turned": "widok obrócony o {deg}°",
+  "place.relief": "Cieniowanie: kształt obiektu. Pomarańczowy: wzór się rozciąga. Czerwony: bez malowania.",
   "paint.tools": "Malowanie",
   "paint.move": "Przesuń i zmień rozmiar wzoru",
   "paint.pick": "Skopiuj kolor (lub Ctrl + kliknięcie pędzlem albo wiadrem)",
