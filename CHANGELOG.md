@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.21.1
+
+### Fixed
+- Opening the plugin could fail with "OrcaSlicer blocked the plugin from
+  accessing a file (glob.glob)": folders are now listed without a wildcard,
+  which needs no extra permission.
+
 ## 3.21.0
 
 ### Added

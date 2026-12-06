@@ -14,7 +14,6 @@ Actions are split in two groups:
 """
 
 import base64
-import glob
 import os
 import time
 import traceback
@@ -23,8 +22,8 @@ from . import i18n
 from ._version import __version__
 from .deps import load_engine
 from .errors import Cancelled, EngineError, UserError
-from .host import (Log, default_folders, denied_name, plugin_data_dir, read_for_update,
-                   read_settings_copy, user_folders, write_settings_copy)
+from .host import (Log, default_folders, denied_name, files_with, plugin_data_dir,
+                   read_for_update, read_settings_copy, user_folders, write_settings_copy)
 from .options import Options
 
 QUICK = {"init", "set_language", "filaments", "plate", "pick", "upload", "inputs",
@@ -263,8 +262,8 @@ class Service:
     # ------------------------------------------------------------ quick
     def _inputs(self):
         inp, _ = self.folders()
-        svgs = sorted(glob.glob(os.path.join(inp, "*.svg")))
-        prjs = sorted(glob.glob(os.path.join(inp, "*.3mf")))
+        svgs = files_with(inp, ".svg")
+        prjs = files_with(inp, ".3mf")
         return {"type": "inputs", "folder": inp, "svgs": svgs, "projects": prjs}
 
     def _filaments(self):

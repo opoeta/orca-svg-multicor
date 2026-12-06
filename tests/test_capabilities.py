@@ -275,3 +275,19 @@ def test_restore_defaults_is_not_undone_by_the_settings_copy(plugin):
     newer = caps["PanelPage"]()
     newer.on_message({"action": "init"})
     assert json.loads(newer.get_config())["thickness_mm"] == 0.8
+
+
+def test_folders_are_listed_without_glob(tmp_path):
+    """OrcaSlicer on Windows asks permission for glob's wildcard pattern even inside its own data folder."""
+    from orca_svg_multicor.host import files_with
+    for name in ("b.SVG", "a.svg", ".hidden.svg", "c.3mf"):
+        (tmp_path / name).write_text("")
+    assert [os.path.basename(p) for p in files_with(str(tmp_path), ".svg")] == ["a.svg", "b.SVG"]
+    assert files_with(str(tmp_path / "missing"), ".svg") == []
+    pkg = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "src", "orca_svg_multicor")
+    for root, _dirs, files in os.walk(pkg):
+        for name in files:
+            if name.endswith(".py"):
+                with open(os.path.join(root, name), encoding="utf-8") as f:
+                    assert "glob(" not in f.read(), name

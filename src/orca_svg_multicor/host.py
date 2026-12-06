@@ -28,6 +28,19 @@ LOG_MAX_BYTES = 1024 * 1024
 PICKER_TIMEOUT = 600
 
 
+def files_with(folder, ext):
+    """
+    The `ext` files in `folder`, sorted. Not glob: OrcaSlicer on Windows asks
+    permission for its wildcard pattern, even inside OrcaSlicer's own data folder.
+    """
+    try:
+        names = os.listdir(folder)
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    return sorted(os.path.join(folder, n) for n in names
+                  if n.lower().endswith(ext) and not n.startswith("."))
+
+
 def denied_name(path, data_dir=None):
     """The file or folder name in `path` OrcaSlicer will refuse to a plugin, or None."""
     if not path:

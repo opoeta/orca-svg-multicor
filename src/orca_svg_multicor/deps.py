@@ -31,7 +31,6 @@ def preload():
     try:
         import ctypes  # noqa: F401  host: handing results to the OrcaSlicer window
         import encodings.cp437  # noqa: F401  zipfile: names in 3MF files
-        import glob  # noqa: F401  batch
         if os.name == "nt":
             from ctypes import wintypes  # noqa: F401
         import numpy.ma  # noqa: F401  numpy loads it on first use of some routines

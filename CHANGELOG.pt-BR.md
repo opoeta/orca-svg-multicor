@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · **Português (Brasil)**
 
+## 3.21.1
+
+### Corrigido
+- Abrir o plugin podia falhar com "O OrcaSlicer bloqueou o acesso do plugin a
+  um arquivo (glob.glob)": as pastas agora são listadas sem curinga, o que não
+  exige permissão extra.
+
 ## 3.21.0
 
 ### Adicionado

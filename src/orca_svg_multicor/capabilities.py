@@ -29,7 +29,7 @@ import traceback
 import orca
 
 from . import i18n
-from .host import OrcaHost, config_store_for
+from .host import OrcaHost, config_store_for, files_with
 from .panel import build_settings_html, build_html, build_note_html
 from .service import SETTINGS_REV, Service, settings_defaults
 
@@ -319,8 +319,6 @@ class BatchConvert(_Common, orca.script.ScriptPluginCapabilityBase):
         return _type("Script")
 
     def execute(self, *a, **k):
-        import glob
-
         from .deps import load_engine
         from .errors import Cancelled, UserError
         from .options import Options
@@ -333,7 +331,7 @@ class BatchConvert(_Common, orca.script.ScriptPluginCapabilityBase):
         out = cfg.get("output_folder") or settings_defaults()["output_folder"]
         try:
             engine = load_engine()
-            files = sorted(glob.glob(os.path.join(inp, "*.svg")))
+            files = files_with(inp, ".svg")
             if not files:
                 host.message(tr("batch.empty", folder=inp), NAME_BATCH, "warning")
                 return orca.ExecutionResult.skipped("empty input folder")
