@@ -14,6 +14,7 @@ Messages go through a Reporter as (i18n key, params), so the caller decides
 the language.
 """
 
+import copy
 import math
 import os
 import threading
@@ -30,6 +31,7 @@ from .options import Options, _i
 import shapely
 
 from . import decal
+from . import raster
 from .faces import (area_at, context_dict, default_face, onto, paint, place, planar_faces, silhouettes)
 from .project3mf import Project
 from .svgread import read_svg
@@ -299,7 +301,8 @@ def _choice(choices, color, index, tr, fils, filaments=None):
 
 
 def build_parts(regions, opts, choices, tr, rep, z0=0.0, dx=0.0, dy=0.0,
-                filaments=None, with_base=False, transform=None, thickness=None):
+                filaments=None, with_base=False, transform=None, thickness=None,
+                thickness_of=None, sink=False):
     """
     Extrudes every enabled color (and the base plate) into Parts.
     `transform(V, F)` puts the extruded mesh on the object, when the parts go
@@ -335,7 +338,11 @@ def build_parts(regions, opts, choices, tr, rep, z0=0.0, dx=0.0, dy=0.0,
     total = len(selected)
     for k, (_index, c, name, fil, shown) in enumerate(selected):
         rep.progress(0.85 + 0.1 * k / max(total, 1), "progress.mesh", name=name)
-        V, F = M.extrude(regions[c], thickness or opts.thickness_mm, color_z)
+        usual = thickness or opts.thickness_mm
+        own = thickness_of(c) if thickness_of else None
+        # sunk into a face, every color ends flush with it; otherwise they all start together
+        z = color_z + usual - own if own and sink else color_z
+        V, F = M.extrude(regions[c], own or usual, z)
         if not len(F):
             rep.warn("warn.empty_part", name=name)
             continue
@@ -395,9 +402,27 @@ def layer_plan(opts, heights=None, on_bed=False):
     return round(thickness, 6), (round(h1, 6) if above else 0.0)
 
 
+def own_thickness(opts, choices, color, heights=None, on_bed=False):
+    """The thickness (mm) of a color given a height of its own, in the unit of thickness_mode; or None."""
+    try:
+        value = float(((choices or {}).get(color) or {}).get("height") or 0)
+    except (TypeError, ValueError):
+        return None
+    if not 0 < value <= 500:
+        return None
+    mine = copy.copy(opts)
+    if opts.thickness_mode == "layers":
+        mine.thickness_layers = max(1, int(round(value)))
+    else:
+        mine.thickness_mm = max(0.01, value)
+    return layer_plan(mine, heights, on_bed)[0]
+
+
 def generate(svg_path, out_dir, opts, choices=None, filaments=None, tr=None, rep=None,
-             heights=None):
+             heights=None, preview=False):
     """
+    With `preview`, writes nothing and returns preview_groups() of the parts.
+
     Writes <svg name>_multicolor.3mf in out_dir. Returns (path, report).
     `heights`: the printer profile's layer heights, for a thickness in layers.
     """
@@ -407,9 +432,13 @@ def generate(svg_path, out_dir, opts, choices=None, filaments=None, tr=None, rep
     scale = scale_for(doc, opts)
     regions, _mapping, _raw = process(doc, scale, opts, rep)
     # without a base plate the colors are the first layers of the new object
-    thickness, _start = layer_plan(opts, heights, on_bed=opts.base_thickness_mm <= 0)
+    on_bed = opts.base_thickness_mm <= 0
+    thickness, _start = layer_plan(opts, heights, on_bed=on_bed)
     parts = build_parts(regions, opts, choices, tr, rep, filaments=filaments,
-                        with_base=True, thickness=thickness)
+                        with_base=True, thickness=thickness,
+                        thickness_of=lambda c: own_thickness(opts, choices, c, heights, on_bed))
+    if preview:
+        return preview_groups(parts)
 
     os.makedirs(out_dir, exist_ok=True)
     stem = _safe_filename(os.path.splitext(os.path.basename(svg_path))[0], "design")
@@ -552,7 +581,18 @@ def face_context(loaded, face_id):
 OVERSIZE = 1.25
 
 
-def design_size(w, h, face_w, face_h, rotation, width_mm=0.0, height_mm=0.0, fraction=0.85):
+def trace_svg(rgba, width, height, colors, width_mm):
+    """The SVG of a picture the page drew (an image, or typed text)."""
+    try:
+        shapes = raster.trace(rgba, width, height, colors)
+    except ValueError as e:
+        raise EngineError("error.picture") from e
+    if not shapes:
+        raise EngineError("error.picture")
+    return raster.to_svg(shapes, width, height, max(1.0, min(5000.0, width_mm)))
+
+
+def design_size(w, h, face_w, face_h, rotation, width_mm=0.0, height_mm=0.0, fraction=0.85, band=None):
     """
     (sx, sy, rw, rh, room_x, room_y, clamped) of a design w x h (any unit) on
     a face_w x face_h mm face: its scale along its width and height (mm per
@@ -566,7 +606,7 @@ def design_size(w, h, face_w, face_h, rotation, width_mm=0.0, height_mm=0.0, fra
     covers it.
     """
     rw1, rh1 = _rotated_size(w, h, rotation)
-    sx = width_mm / w if width_mm > 0 else fraction * min(face_w / rw1, face_h / rh1)
+    sx = width_mm / w if width_mm > 0 else fraction * min(face_w / rw1, (band or face_h) / rh1)
     sy = height_mm / h if height_mm > 0 else sx
     rw, rh = _rotated_size(w * sx, h * sy, rotation)
     cover = max(face_w / rw, face_h / rh)
@@ -594,8 +634,11 @@ def place_design(doc, face, opts, rep=None):
     w_px, h_px = doc.size_px
     face_w, face_h = face.size
     size = design_size(w_px, h_px, face_w, face_h, opts.rotation, opts.apply_width_mm,
-                       opts.apply_height_mm, opts.apply_fraction)
+                       opts.apply_height_mm, opts.apply_fraction,
+                       band=face.wrap.band if face.wrap is not None else None)
     scale, scale_y, _rw, _rh, room_x, room_y, _clamped = size
+    if face.wrap is not None and face.wrap.full:
+        room_x = face_w / 2.0                          # anywhere around
     offset = (max(-room_x, min(room_x, opts.offset_x_mm)), max(-room_y, min(room_y, opts.offset_y_mm)))
     regions, _mapping, _raw = process(doc, scale, opts, rep)
     if abs(scale_y - scale) > 1e-9 * scale:
@@ -604,7 +647,7 @@ def place_design(doc, face, opts, rep=None):
         from shapely.geometry.polygon import orient
         regions = {c: [orient(_scale(p, xfact=1.0, yfact=scale_y / scale, origin=(0, 0)), 1.0) for p in ps]
                    for c, ps in regions.items()}
-    return place(regions, face, opts.rotation, offset=offset), set(regions), size
+    return place(regions, face, opts.rotation, offset=offset, repeat=opts.repeat_around), set(regions), size
 
 
 def paint_fill(svg_path, face, opts, ops, point, color=None, rep=None, extra=()):
@@ -623,13 +666,15 @@ def paint_fill(svg_path, face, opts, ops, point, color=None, rep=None, extra=())
 
 
 def apply_to_project(svg_path, project_path, object_id, out_path, opts,
-                     choices=None, filaments=None, tr=None, rep=None, face_id=None, paint_ops=None):
+                     choices=None, filaments=None, tr=None, rep=None, face_id=None, paint_ops=None,
+                     preview=False):
     """
     Adds the colors as new parts of object `object_id`, on one of its flat
     faces (`face_id` from list_faces(); the largest face looking up when
     omitted): inlaid into the object or raised from the face, along its
     normal, clipped to the face outline. The source project is never
-    overwritten. Returns (path, report).
+    overwritten. Returns (path, report); with `preview`, writes nothing and
+    returns preview_groups() of the object and what would be added.
     """
     tr = tr or Translator()
     rep = rep or Reporter()
@@ -661,7 +706,13 @@ def apply_to_project(svg_path, project_path, object_id, out_path, opts,
         start = 0.0
     depth = (face.wrap.radius if face.wrap else
              float((V_obj @ face.normal).max() - (V_obj @ face.normal).min()))
-    if opts.fit == "inlay" and thickness + start > depth:
+    layer_heights = project.layer_heights(obj.id)
+
+    def thickness_of(c):
+        return own_thickness(opts, choices, c, layer_heights, on_bed)
+
+    deepest = max([thickness] + [thickness_of(c) or 0 for c in choices or {}])
+    if opts.fit == "inlay" and deepest + start > depth:
         rep.warn("warn.too_thick")
 
     # the design never leaves the face: it is cut at the face's edge, may
@@ -678,12 +729,15 @@ def apply_to_project(svg_path, project_path, object_id, out_path, opts,
         raise EngineError("error.nothing_on_face")
     if decal.is_decal(face):
         return _paint_decal(project, obj, face, (V_obj, F_obj), placed, opts, choices,
-                            filaments, tr, rep, out_path)
+                            filaments, tr, rep, out_path, preview)
     z0 = -(thickness + start) if opts.fit == "inlay" else 0.0
     project_fils = project.filaments()
     parts = build_parts(placed, opts, choices, tr, rep, z0=z0,
                         filaments=filaments or project_fils, with_base=False,
-                        transform=lambda V, F: onto(V, F, face), thickness=thickness)
+                        transform=lambda V, F: onto(V, F, face), thickness=thickness,
+                        thickness_of=thickness_of, sink=opts.fit == "inlay")
+    if preview:
+        return preview_groups(parts, (V_obj, F_obj), obj.item_matrix)
     if project_fils:
         beyond = [p.name for p in parts if p.extruder > len(project_fils)]
         if beyond:
@@ -707,7 +761,8 @@ def apply_to_project(svg_path, project_path, object_id, out_path, opts,
     return out_path, report(parts)
 
 
-def _paint_decal(project, obj, face, mesh, placed, opts, choices, filaments, tr, rep, out_path):
+def _paint_decal(project, obj, face, mesh, placed, opts, choices, filaments, tr, rep, out_path,
+                 preview=False):
     """The design projected onto the object from the face's side, written as color painting."""
     project_fils = project.filaments()
     filaments = filaments or project_fils
@@ -727,6 +782,17 @@ def _paint_decal(project, obj, face, mesh, placed, opts, choices, filaments, tr,
         regions[fil] = shapely.union_all(list(placed[c]) + ([regions[fil]] if fil in regions else []))
     rep.progress(0.9, "progress.mesh", name=face_name(tr, face))
     painter = decal.Painter(face, regions, *mesh)
+    if preview:
+        shown = {fil: color for _c, _name, fil, color in reversed(selected)}
+        V, F = mesh
+        codes = painter.codes(V, F, [""] * len(F))
+        plain = np.ones(len(F), dtype=bool)
+        plain[list(codes)] = False
+        soup = {OBJECT_GRAY: [V[F[plain]]]}
+        for i, code in codes.items():
+            for tri, fil in decal.leaves(tuple(V[F[i]]), decal.decode(code)):
+                soup.setdefault(shown.get(fil, OBJECT_GRAY), []).append(np.array(tri)[None])
+        return _in_world([(c, np.concatenate(t), False) for c, t in soup.items()], obj.item_matrix)
     changed = project.paint(obj.id, painter.codes)
     if not changed:
         raise EngineError("error.nothing_on_face")
@@ -749,6 +815,28 @@ def _paint_decal(project, obj, face, mesh, placed, opts, choices, filaments, tr,
     return out_path, [{"name": name, "color": shown, "filament": fil, "faces": painter.painted.get(fil, 0),
                        "volume_mm3": 0.0, "watertight": True, "paint": True}
                       for _c, name, fil, shown in selected]
+
+
+# ----------------------------------------------------------------------------
+# what the 3D preview shows: [(color, triangles (n, 3, 3), laid over the object)]
+# ----------------------------------------------------------------------------
+OBJECT_GRAY = "#9aa0a6"
+PREVIEW_TRIANGLES = 600000
+
+
+def _in_world(groups, matrix):
+    if sum(len(t) for _c, t, _o in groups) > PREVIEW_TRIANGLES:
+        raise EngineError("error.preview_heavy")
+    if matrix is None:
+        return groups
+    m = np.asarray(matrix, dtype=float)
+    return [(c, t @ m[:3, :3].T + m[:3, 3], over) for c, t, over in groups]
+
+
+def preview_groups(parts, mesh=None, matrix=None):
+    groups = [(OBJECT_GRAY, np.asarray(mesh[0])[mesh[1]], False)] if mesh else []
+    groups += [(p.color, p.V[p.F], mesh is not None) for p in parts]
+    return _in_world(groups, matrix)
 
 
 def project_output_path(project_path, out_dir):

@@ -227,10 +227,26 @@
     return !!f && String(f.dir).indexOf('decal_') === 0;
   }
 
+  function repeats() { return Math.max(1, Math.min(24, Math.round(num($('repeat_around').value, 1)))); }
+
   function updateLayers() {
     var decal = onDecal();
     $('thickness_row').hidden = decal;
     $('fit_row').hidden = decal;
+    var face = S.target === 'plate' && selectedFace();
+    $('repeat_row').hidden = !(face && face.full);
+    $('colors').classList.toggle('no-height', decal);
+    // the colors' own heights are in the unit chosen here: another unit starts over
+    var unit = $('thickness_mode').value, inLayers = unit === 'layers';
+    var usual = $(inLayers ? 'thickness_layers' : 'thickness_mm').value;
+    if (S.heightUnit && S.heightUnit !== unit) Object.keys(S.rows).forEach(function (k) { S.rows[k].height = 0; });
+    S.heightUnit = unit;
+    each('#colors .c-height', function (e) {
+      var c = e.closest('.crow').getAttribute('data-color');
+      e.value = (S.rows[c] && S.rows[c].height) || '';
+      e.placeholder = usual;
+      e.step = inLayers ? '1' : '0.1';
+    });
     var layers = $('thickness_mode').value === 'layers';
     $('thickness_mm_box').hidden = layers;
     $('thickness_layers').hidden = !layers;
@@ -464,7 +480,7 @@
     if (!a || !a.box_mm || !(a.box_mm[0] > 0 && a.box_mm[1] > 0)) return null;
     var W = a.box_mm[0], H = a.box_mm[1], one = turned(W, H, rot);
     var width = num($('apply_width_mm').value, 0), height = num($('apply_height_mm').value, 0);
-    var kx = width > 0 ? width / W : num(S.settings.apply_fraction, 0.85) * Math.min(face.w / one[0], face.h / one[1]);
+    var kx = width > 0 ? width / W : num(S.settings.apply_fraction, 0.85) * Math.min(face.w / one[0], (face.band || face.h) / one[1]);
     var ky = height > 0 ? height / H : kx;
     var size = turned(W * kx, H * ky, rot), cover = Math.max(face.w / size[0], face.h / size[1]);
     if (cover * OVERSIZE < 1 - 1e-9) {
@@ -472,7 +488,7 @@
       kx *= f0; ky *= f0; size = [size[0] * f0, size[1] * f0]; cover = 1 / OVERSIZE;
     }
     var fit = { k: kx, kx: kx, ky: ky, kmax: kx * cover * OVERSIZE, W: W, H: H, w: size[0], h: size[1],
-                roomX: Math.abs(face.w - size[0]) / 2, roomY: Math.abs(face.h - size[1]) / 2,
+                roomX: face.full ? face.w / 2 : Math.abs(face.w - size[0]) / 2, roomY: Math.abs(face.h - size[1]) / 2,
                 past: size[0] > face.w + 0.05 || size[1] > face.h + 0.05 };
     S.frame.ox = Math.max(-fit.roomX, Math.min(fit.roomX, S.frame.ox));
     S.frame.oy = Math.max(-fit.roomY, Math.min(fit.roomY, S.frame.oy));
@@ -909,7 +925,7 @@
     if (!face) { box.textContent = ''; box.removeAttribute('data-key'); return; }
     askContext(face);
     var key = [S.faces.project, S.faces.mtime, face.id, face.view, face.context ? 1 : 0, S.lang, viewTurn(),
-               a ? a.svg + a.preview.length : ''].join('|');
+               a ? a.svg + a.preview.length : '', face.full ? repeats() : 1].join('|');
     if (box.getAttribute('data-key') !== key) {
       box.setAttribute('data-key', key);
       // the face turned as OrcaSlicer shows it: what is left of the object's
@@ -970,7 +986,13 @@
       var design = '';
       if (a) {
         var g = '<g class="dz">' + designPaths(a) + '</g>';
-        design = '<g class="ghost">' + g + '</g><g clip-path="url(#svgm_face)">' + g + '</g>' +
+        // all around a cylinder: every copy, and each again past the seam
+        var copies = g;
+        if (face.full) {
+          copies = '';
+          for (var i = 0; i < repeats() * 3; i++) copies += '<g class="dz" data-copy="' + i + '">' + designPaths(a) + '</g>';
+        }
+        design = '<g class="ghost">' + g + '</g><g clip-path="url(#svgm_face)">' + copies + '</g>' +
                  '<rect class="frame"/><rect class="handle"/>';
       }
       // outlines and paths come from the plugin: numbers and hex colors only
@@ -997,9 +1019,16 @@
     renderFramePos();
     if (!fit) return;
     var ox = S.frame.ox, oy = -S.frame.oy;          // this SVG has Y down
-    var tf = 'translate(' + ox.toFixed(3) + ' ' + oy.toFixed(3) + ') rotate(' + (-rotation()) + ') scale(' +
-             fit.kx.toFixed(6) + ' ' + fit.ky.toFixed(6) + ')';
-    Array.prototype.forEach.call(box.querySelectorAll('.dz'), function (g) { g.setAttribute('transform', tf); });
+    var rest = ' ' + oy.toFixed(3) + ') rotate(' + (-rotation()) + ') scale(' + fit.kx.toFixed(6) + ' ' +
+               fit.ky.toFixed(6) + ')';
+    Array.prototype.forEach.call(box.querySelectorAll('.dz'), function (g) {
+      var x = ox, i = g.getAttribute('data-copy');
+      if (i !== null) {                                // the same places as faces.place()
+        var around = face.w + 0.01, m = ox + Math.floor(i / 3) * around / repeats() + around / 2;
+        x = ((m % around) + around) % around - around / 2 + [0, -around, around][i % 3];
+      }
+      g.setAttribute('transform', 'translate(' + x.toFixed(3) + rest);
+    });
     var frame = box.querySelector('.frame'), handle = box.querySelector('.handle');
     var hs = (S.handleSize || 2) / (S.zoom || 1);      // the same size on screen at any zoom
     if (frame) {
@@ -1374,6 +1403,15 @@
       // the filament gets its own line, for its name; the details go below
       var line2 = el('div', 'c-line2');
       line2.appendChild(fil);
+      // a height of its own, in the unit of "Color thickness": stepped relief
+      var high = el('input', 'c-height'); high.type = 'number'; high.min = '0';
+      high.step = $('thickness_mode').value === 'layers' ? '1' : '0.1';
+      high.value = st.height || '';
+      high.placeholder = $($('thickness_mode').value === 'layers' ? 'thickness_layers' : 'thickness_mm').value;
+      high.title = t('col.height');
+      high.setAttribute('aria-label', t('col.height'));
+      high.addEventListener('input', function () { st.height = Math.max(0, num(high.value, 0)); });
+      line2.appendChild(high);
 
       row.appendChild(use); row.appendChild(sw); row.appendChild(name); row.appendChild(pct);
       row.appendChild(line2); row.appendChild(meta);
@@ -1384,6 +1422,7 @@
       box.appendChild(row);
     });
     $('btn_auto_fil').hidden = !S.filaments.some(function (f) { return !!f.color; });
+    updateLayers();                      // the rows' own heights: unit and placeholder
     renderColorsNote();
   }
 
@@ -1413,6 +1452,7 @@
         filament: old && old.filEdited ? old.filament : suggested,
         filEdited: !!(old && old.filEdited),
         enabled: old ? old.enabled : true,
+        height: old ? old.height : 0,
         suggested: suggested,
         recolor: recolor
       };
@@ -1640,7 +1680,7 @@
     var out = S.analysis.colors.map(function (c) {
       var st = S.rows[c.color];
       return { color: c.color, name: st.name, filament: st.filament, enabled: st.enabled,
-               recolor: st.recolor || null };
+               recolor: st.recolor || null, height: st.height || 0 };
     });
     extraColors().forEach(function (x) {
       out.push({ color: x.color, name: '', filament: x.filament, enabled: true, recolor: null });
@@ -1704,6 +1744,168 @@
     };
     r.onerror = function () { setStatus('error.read_file', null, 'err'); };
     r.readAsText(f);
+  }
+
+  /* ------------------------------------------------------------ images and text */
+  var TRACE_SIDE = 600, TEXT_PX = 200, TEXT_SIDE = 1600;
+
+  // the canvas's pixels go to the plugin, which saves them as an SVG
+  function sendPicture(canvas, name, colors, widthMm) {
+    var data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    var parts = [];
+    for (var i = 0; i < data.length; i += 0x8000) parts.push(String.fromCharCode.apply(null, data.subarray(i, i + 0x8000)));
+    begin('trace', 'status.uploading', { name: name });
+    send({ action: 'trace', name: name, width: canvas.width, height: canvas.height, data: btoa(parts.join('')),
+           colors: colors, width_mm: widthMm });
+  }
+
+  function uploadImage(input) {
+    var f = input.files && input.files[0];
+    input.value = '';
+    if (!f || S.busy) return;
+    if (f.size > LIMIT) { setStatus('error.too_big', null, 'err'); return; }
+    var url = URL.createObjectURL(f), img = new Image();
+    img.onload = function () {
+      var k = Math.min(1, TRACE_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+      var c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k));
+      c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      sendPicture(c, f.name.replace(/\.[^.]*$/, ''), num($('max_colors').value, 0) || 8, 100);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); setStatus('error.picture', null, 'err'); };
+    img.src = url;
+  }
+
+  function makeText() {
+    var lines = $('text_value').value.replace(/\s+$/, '').split('\n');
+    if (S.busy || !lines.join('').trim()) return;
+    var family = '"' + ($('text_font').value.replace(/["\\]/g, '') || 'Arial') + '", sans-serif';
+    var weight = $('text_bold').checked ? 'bold ' : '';
+    var c = document.createElement('canvas'), g = c.getContext('2d');
+    var px = TEXT_PX, wide = function () {
+      g.font = weight + px + 'px ' + family;
+      return Math.max.apply(null, lines.map(function (l) { return g.measureText(l).width; }));
+    };
+    var w = wide(), tall = lines.length * 1.25 + 0.5;
+    var k = Math.min(1, TEXT_SIDE / (w + px), TEXT_SIDE / (tall * px));
+    px *= k; w = wide();
+    c.width = Math.ceil(w + px); c.height = Math.ceil(tall * px);
+    g.font = weight + px + 'px ' + family;             // resizing the canvas forgot it
+    g.fillStyle = $('text_color').value;
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    lines.forEach(function (l, i) { g.fillText(l, c.width / 2, px * (1.15 + i * 1.25)); });
+    // "letter height" is a capital's
+    var cap = g.measureText('H').actualBoundingBoxAscent || px * 0.72;
+    var name = lines.join(' ').replace(/[^\w\u00C0-\u024F -]/g, '').trim().slice(0, 40) || 'text';
+    sendPicture(c, name, 1, c.width * num($('text_mm').value, 12) / cap);
+  }
+
+  /* ------------------------------------------------------------ 3D preview */
+  var V3 = { yaw: -0.5, pitch: 0.45, zoom: 1 };
+
+  function ask3d() {
+    if (S.busy) return;
+    if (!S.svg || !S.analysis) { setStatus('error.no_svg', null, 'err'); return; }
+    var msg = jobMessage('preview3d');
+    msg.target = S.target;
+    if (S.target === 'plate') {
+      var item = plateItem(), face = selectedFace();
+      if (!item || !face) { setStatus('error.no_faces', null, 'err'); return; }
+      msg.project = S.plate.project; msg.object_id = item.object_id; msg.face_id = face.id; msg.paint = paintOps();
+    }
+    begin('preview3d', 'status.analyzing', { name: '' });
+    send(msg);
+  }
+
+  function on3d(m) {
+    if (S.busy === 'preview3d') end();
+    $('viewer').hidden = false;
+    var cv = $('viewer_canvas'), gl = V3.gl || (V3.gl = cv.getContext('webgl'));
+    if (!gl) { $('viewer').hidden = true; setStatus('error.no_webgl', null, 'err'); return; }
+    if (!V3.prog) {
+      var prog = gl.createProgram();
+      [[gl.VERTEX_SHADER, 'attribute vec3 p,n; uniform mat3 r; uniform vec3 c,s; varying float l;' +
+        'void main(){vec3 q=r*(p-c); l=.35+.65*abs(normalize(r*n).z*.8+normalize(r*n).y*.2); gl_Position=vec4(q.x*s.x,q.y*s.y,-q.z*s.z,1.);}'],
+       [gl.FRAGMENT_SHADER, 'precision mediump float; uniform vec3 k; varying float l; void main(){gl_FragColor=vec4(k*l,1.);}']
+      ].forEach(function (d) { var sh = gl.createShader(d[0]); gl.shaderSource(sh, d[1]); gl.compileShader(sh); gl.attachShader(prog, sh); });
+      gl.linkProgram(prog); V3.prog = prog;
+    }
+    var lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    (V3.groups || []).forEach(function (g) { gl.deleteBuffer(g.buf); });
+    V3.groups = m.groups.map(function (g) {
+      var bin = atob(g.data), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var p = new Float32Array(bytes.buffer), out = new Float32Array(p.length * 2);
+      for (var t = 0; t < p.length; t += 9) {
+        var ax = p[t + 3] - p[t], ay = p[t + 4] - p[t + 1], az = p[t + 5] - p[t + 2];
+        var bx = p[t + 6] - p[t], by = p[t + 7] - p[t + 1], bz = p[t + 8] - p[t + 2];
+        var nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        for (var v = 0; v < 3; v++) {
+          var o = (t + v * 3) * 2;
+          for (var d = 0; d < 3; d++) {
+            var x = p[t + v * 3 + d];
+            out[o + d] = x; lo[d] = Math.min(lo[d], x); hi[d] = Math.max(hi[d], x);
+          }
+          out[o + 3] = nx; out[o + 4] = ny; out[o + 5] = nz;
+        }
+      }
+      var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, out, gl.STATIC_DRAW);
+      var hex = /^#[0-9a-f]{6}$/i.test(g.color) ? g.color : '#9aa0a6';
+      return { buf: buf, count: p.length / 3, over: g.over,
+               rgb: [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16) / 255; }) };
+    });
+    V3.center = [0, 1, 2].map(function (d) { return (lo[d] + hi[d]) / 2; });
+    V3.radius = Math.sqrt([0, 1, 2].reduce(function (s, d) { return s + Math.pow(hi[d] - lo[d], 2); }, 0)) / 2 || 1;
+    draw3d();
+  }
+
+  function draw3d() {
+    var gl = V3.gl, cv = $('viewer_canvas');
+    if (!gl || $('viewer').hidden) return;
+    var ratio = window.devicePixelRatio || 1;
+    cv.width = cv.clientWidth * ratio; cv.height = cv.clientHeight * ratio;
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.useProgram(V3.prog);
+    var cy = Math.cos(V3.yaw), sy = Math.sin(V3.yaw), cp = Math.cos(V3.pitch), sp = Math.sin(V3.pitch);
+    // turned about the plate's Z, then tipped: screen x, screen y, toward the eye (columns)
+    gl.uniformMatrix3fv(gl.getUniformLocation(V3.prog, 'r'), false,
+      [cy, -sy * sp, sy * cp, sy, cy * sp, -cy * cp, 0, cp, sp]);
+    var k = 0.9 * V3.zoom / V3.radius, side = Math.min(cv.width, cv.height);
+    gl.uniform3f(gl.getUniformLocation(V3.prog, 's'), k * side / cv.width, k * side / cv.height, 0.5 / V3.radius);
+    gl.uniform3fv(gl.getUniformLocation(V3.prog, 'c'), V3.center);
+    var ap = gl.getAttribLocation(V3.prog, 'p'), an = gl.getAttribLocation(V3.prog, 'n');
+    gl.enableVertexAttribArray(ap); gl.enableVertexAttribArray(an);
+    V3.groups.forEach(function (g) {
+      // an inlay is flush with the object's face: it wins
+      if (g.over) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -4); } else gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
+      gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, 24, 0);
+      gl.vertexAttribPointer(an, 3, gl.FLOAT, false, 24, 12);
+      gl.uniform3fv(gl.getUniformLocation(V3.prog, 'k'), g.rgb);
+      gl.drawArrays(gl.TRIANGLES, 0, g.count);
+    });
+  }
+
+  function wire3d() {
+    var cv = $('viewer_canvas'), from = null;
+    $('btn_3d').addEventListener('click', ask3d);
+    $('viewer_close').addEventListener('click', function () { $('viewer').hidden = true; });
+    cv.addEventListener('pointerdown', function (e) { from = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointerup', function () { from = null; });
+    cv.addEventListener('pointermove', function (e) {
+      if (!from) return;
+      V3.yaw += (e.clientX - from[0]) * 0.01;
+      V3.pitch = Math.max(-1.55, Math.min(1.55, V3.pitch + (e.clientY - from[1]) * 0.01));
+      from = [e.clientX, e.clientY];
+      draw3d();
+    });
+    cv.addEventListener('wheel', function (e) {
+      e.preventDefault(); V3.zoom = Math.max(0.3, Math.min(20, V3.zoom * Math.exp(-e.deltaY * 0.001))); draw3d();
+    }, { passive: false });
+    window.addEventListener('resize', draw3d);
   }
 
   function useSvg(path) {
@@ -2000,6 +2202,7 @@
       case 'i18n': S.cat = m.catalog || S.cat; S.lang = m.lang || S.lang; applyI18n(); break;
       case 'filaments': onFilaments(m); break;
       case 'picked': onPicked(m); break;
+      case 'preview3d': on3d(m); break;
       case 'analysis': onAnalysis(m); break;
       case 'plate': onPlate(m); break;
       case 'faces': onFaces(m); break;
@@ -2059,9 +2262,11 @@
   }
 
   function onPicked(m) {
-    if (S.busy === 'pick' || S.busy === 'upload') end();
+    if (S.busy === 'pick' || S.busy === 'upload' || S.busy === 'trace') end();
     if (m.failed) { showPickFallback(m.text); setStatus(null, null, 'err', m.text); return; }
     if (!m.path) { setStatus('status.pick_cancelled'); return; }
+    // a drawn picture comes at the size asked for
+    if (m.traced) { $('size_mode').value = 'original'; updateSizeMode(); }
     if (m.kind === 'svg') useSvg(m.path);
   }
 
@@ -2152,6 +2357,14 @@
     $('btn_svg_pick').addEventListener('click', pick);
     $('btn_svg_upload').addEventListener('click', function (e) { e.preventDefault(); $('svg_file').click(); });
     $('svg_file').addEventListener('change', function () { upload($('svg_file')); });
+    $('btn_image').addEventListener('click', function (e) { e.preventDefault(); $('image_file').click(); });
+    $('image_file').addEventListener('change', function () { uploadImage($('image_file')); });
+    $('btn_text').addEventListener('click', function (e) {
+      e.preventDefault(); $('text_box').hidden = !$('text_box').hidden;
+      if (!$('text_box').hidden) $('text_value').focus();
+    });
+    $('btn_text_make').addEventListener('click', makeText);
+    wire3d();
 
     $('size_mode').addEventListener('change', updateSizeMode);
     $('merge_tolerance').addEventListener('input', updateMergeOut);
@@ -2281,6 +2494,7 @@
     $('paint_undo').addEventListener('click', function () { paintOps().pop(); renderPaint(); });
     $('paint_clear').addEventListener('click', function () { S.paint.ops = []; renderPaint(); });
     $('wiz_fill').addEventListener('click', function () { S.view = 'placement'; renderPreview(); fillFace(); });
+    $('repeat_around').addEventListener('input', function () { if (currentView() === 'placement') renderPlacement(); });
     ['thickness_mode', 'thickness_layers', 'layer_height_mm', 'first_layer', 'base_thickness_mm'].forEach(function (id) {
       $(id).addEventListener('input', updateLayers);
       $(id).addEventListener('change', updateLayers);

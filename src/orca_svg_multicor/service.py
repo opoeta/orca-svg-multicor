@@ -29,7 +29,7 @@ from .options import Options
 
 QUICK = {"init", "set_language", "filaments", "plate", "pick", "upload", "inputs",
          "save_settings", "open_path", "reset_settings", "changelog", "describe_colors"}
-HEAVY = {"analyze", "generate", "apply", "objects", "faces", "face_context", "paint_fill"}
+HEAVY = {"analyze", "generate", "apply", "objects", "faces", "face_context", "paint_fill", "trace", "preview3d"}
 UPLOAD_LIMIT = 64 * 1024 * 1024
 ORIGINAL_PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -425,6 +425,31 @@ class Service:
         self.send({"type": "picked", "kind": kind, "path": dest})
         self.send(self._inputs())
 
+    def do_trace(self, msg, rep):
+        """The page's picture (image or text) saved as a new SVG in the input folder, and chosen."""
+        engine = load_engine()
+        name = os.path.splitext(_safe_name(msg.get("name")) or "")[0] or "picture"
+        data = str(msg.get("data") or "")
+        if len(data) > UPLOAD_LIMIT:
+            raise EngineError("error.too_big")
+        try:
+            raw = base64.b64decode(data, validate=True)
+            size = int(msg.get("width")), int(msg.get("height"))
+            colors, width_mm = int(msg.get("colors") or 1), float(msg.get("width_mm") or 100)
+        except (TypeError, ValueError) as e:
+            raise EngineError("error.picture") from e
+        svg = engine.trace_svg(raw, size[0], size[1], colors, width_mm)
+        inp = self._allowed(self.folders()[0])
+        dest, k = os.path.join(inp, name + ".svg"), 2
+        while os.path.exists(dest):                  # never over a drawing of the user's
+            dest, k = os.path.join(inp, "%s_%d.svg" % (name, k)), k + 1
+        os.makedirs(inp, exist_ok=True)
+        with open(dest, "w", encoding="utf-8") as f:
+            f.write(svg)
+        self.info(self.tr("log.uploaded", name=os.path.basename(dest)))
+        self.send({"type": "picked", "kind": "svg", "path": dest, "traced": True})
+        self.send(self._inputs())
+
     def do_save_settings(self, msg):
         allowed = settings_defaults()
         cfg = self.get_config()
@@ -614,6 +639,27 @@ class Service:
                                        filaments=msg.get("filaments"), tr=self.tr, rep=rep,
                                        heights=self._layer_heights())
         self._finish("generate", dest, report, reopen=bool(msg.get("reopen")))
+
+    def do_preview3d(self, msg, rep):
+        """What generating or applying would make, as triangles for the page to turn around."""
+        engine = load_engine()
+        svg = self._svg(msg)
+        opts = self._options(msg)
+        if msg.get("target") == "plate":
+            project = self._allowed((msg.get("project") or "").strip())
+            obj = str(msg.get("object_id") or "").strip()
+            if not obj:
+                raise EngineError("error.no_object")
+            groups = engine.apply_to_project(svg, project, obj, project + ".preview", opts, self._choices(msg),
+                                             filaments=msg.get("filaments"), tr=self.tr, rep=rep,
+                                             face_id=msg.get("face_id"), paint_ops=_paint_ops(msg),
+                                             preview=True)
+        else:
+            groups = engine.generate(svg, "", opts, self._choices(msg), filaments=msg.get("filaments"),
+                                     tr=self.tr, rep=rep, heights=self._layer_heights(), preview=True)
+        self.send({"type": "preview3d", "groups": [
+            {"color": c, "over": over, "data": base64.b64encode(t.astype("<f4").tobytes()).decode("ascii")}
+            for c, t, over in groups]})
 
     def do_apply(self, msg, rep):
         engine = load_engine()

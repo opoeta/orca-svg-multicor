@@ -97,6 +97,14 @@ direita e a ação principal no canto superior direito.
    Ou **clique numa cor do desenho** (Ctrl+clique para juntar mais) e escolha o
    filamento: o desenho mostra a cor do filamento. O quadrado de cor de uma
    linha muda a cor daquela peça; o ↺ volta à original.
+   Sem um SVG: **De uma imagem (PNG, JPG)…** vetoriza uma figura em cores
+   chapadas, e **Escrever um texto…** cria um a partir de uma fonte. Cada cor
+   pode ter **altura própria** (relevo em níveis). Em volta de um cilindro o
+   desenho atravessa a emenda, e **Repetir em volta** coloca várias cópias. O
+   botão **Prévia 3D** mostra o resultado antes de gravar qualquer coisa.
+   **Cones** com até 30° de inclinação (copos, vasos, cúpulas) também aparecem
+   abertos (*Cone (desenrolado)*); neles o desenho não atravessa a emenda, e
+   os últimos 2 mm junto ao vértice ficam livres.
 3. **Aplicar em**:
    - **Um objeto da mesa**: salve o projeto (Ctrl+S), escolha o objeto e a
      **superfície** onde o desenho vai. A lista traz todas as faces planas do

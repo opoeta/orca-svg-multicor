@@ -26,6 +26,24 @@
         <a href="#" id="btn_svg_upload" data-i18n="src.upload">Upload a copy…</a>
       </p>
       <input type="file" id="svg_file" accept=".svg,image/svg+xml" hidden>
+      <p class="note"><a href="#" id="btn_image" data-i18n="src.image">From an image (PNG, JPG)…</a> ·
+        <a href="#" id="btn_text" data-i18n="src.text">Type a text…</a></p>
+      <input type="file" id="image_file" accept=".png,.jpg,.jpeg,.webp,.bmp,.gif,image/*" hidden>
+      <div class="sub" id="text_box" hidden>
+        <textarea id="text_value" rows="2" maxlength="200" data-i18n-ph="text.placeholder" data-i18n-aria="src.text"></textarea>
+        <label class="row"><span data-i18n="text.font">Font</span>
+          <span class="ctl"><input id="text_font" list="text_fonts" value="Arial" spellcheck="false">
+            <datalist id="text_fonts"><option value="Arial"><option value="Arial Black"><option value="Verdana">
+              <option value="Georgia"><option value="Times New Roman"><option value="Courier New">
+              <option value="Impact"><option value="Comic Sans MS"><option value="Segoe Script"></datalist></span></label>
+        <label class="row"><span data-i18n="text.bold">Bold</span>
+          <span class="ctl"><input type="checkbox" id="text_bold" checked></span></label>
+        <label class="row"><span data-i18n="text.color">Color</span>
+          <span class="ctl"><input type="color" id="text_color" value="#161616"></span></label>
+        <label class="row"><span data-i18n="text.height">Letter height</span>
+          <span class="ctl"><span class="unit" data-unit="mm"><input id="text_mm" type="number" min="2" step="1" value="12"></span></span></label>
+        <button type="button" class="flat" id="btn_text_make" data-i18n="text.make">Create</button>
+      </div>
       <p class="note" id="layers_line" hidden><span id="layers_text"></span>
         <a href="#" id="btn_layers" data-i18n="wiz.choose">Choose</a></p>
 
@@ -111,6 +129,8 @@
             <button type="button" class="flat ic-btn" id="btn_fill" data-i18n-title="frame.fill_hint"><svg class="ic" aria-hidden="true"><use href="#i-fill"/></svg><span data-i18n="frame.fill">Fill</span></button></span>
         </div>
         <p class="note" data-i18n="frame.hint">In "On the object", drag the design to move it and its corner to resize it; it stays on the surface.</p>
+        <label class="row" id="repeat_row" hidden><span data-i18n="apply.repeat">Repeat around</span>
+          <span class="ctl"><input id="repeat_around" type="number" min="1" max="24" step="1" value="1" data-opt="repeat_around"></span></label>
         <label class="row" id="first_layer_row" hidden><span data-i18n="layer.first">First layer</span>
           <span class="ctl"><select id="first_layer" data-opt="first_layer">
             <option value="include" data-i18n="layer.first_include">With the design</option>
@@ -176,7 +196,10 @@
   </aside>
 
   <main class="canvas">
+    <div id="viewer" hidden><canvas id="viewer_canvas"></canvas>
+      <button type="button" class="flat" id="viewer_close" data-i18n="wiz.close">Close</button></div>
     <div class="canvas-bar">
+      <button type="button" class="flat" id="btn_3d" data-i18n="view.three">3D</button>
       <div class="seg" role="tablist" id="view_seg">
         <button type="button" role="tab" data-view="result" aria-selected="true"><svg class="ic" aria-hidden="true"><use href="#i-view-result"/></svg><span data-i18n="prev.result">Result</span></button>
         <button type="button" role="tab" data-view="original" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#i-view-original"/></svg><span data-i18n="prev.original">Original</span></button>

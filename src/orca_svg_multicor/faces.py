@@ -60,6 +60,8 @@ class Face:
              "area": round(self.area, 1), "z": round(self.height, 1),
              "view": round(self.view, 2), "seen": self.seen, "sides": self.sides,
              "outline": outline_path(self.polygon),
+             "full": bool(self.wrap is not None and self.wrap.full),
+             "band": round(self.wrap.band, 3) if self.wrap is not None and self.wrap.band else None,
              "bounds": [round(x0, 2), round(-y1, 2), round(x1, 2), round(-y0, 2)]}
         return d
 
@@ -226,7 +228,7 @@ def planar_faces(V, F, world=None, min_area=MIN_FACE_AREA, limit=MAX_FACES):
     keys, group = np.unique(key, axis=0, return_inverse=True)
     group = group.reshape(-1)
     rot = np.asarray(world, dtype=float)[:3, :3] if world is not None else np.eye(3)
-    round_ones = cylinders.find(t, n, area, rot, min_area)
+    round_ones = cylinders.find(t, n, area, rot, min_area) + cylinders.find_cones(t, n, area, rot, min_area)
     flat_area = area.copy()
     for _wrap, _poly, idx in round_ones:
         flat_area[idx] = 0.0               # its facets are not offered one by one
@@ -284,13 +286,13 @@ def planar_faces(V, F, world=None, min_area=MIN_FACE_AREA, limit=MAX_FACES):
             faces.append((f, inside.x * u + inside.y * v + plane_d * normal))
     for wrap, poly, _idx in round_ones:
         x0, y0, x1, y1 = poly.bounds
-        wrap.du, wrap.dv = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+        wrap.du, wrap.dv = wrap.middle(poly)
         f = Face()
         f.wrap, f.normal, f.u, f.v = wrap, wrap.front, wrap.right, wrap.axis
         f.polygon = orient(_translate(poly, -wrap.du, -wrap.dv), 1.0)
         f.origin = wrap.apply(np.zeros((1, 3)), np.zeros((0, 3), dtype=np.int64))[0][0]
         f.area = float(poly.area)
-        f.size = (x1 - x0, y1 - y0)
+        f.size = (x1 - x0, 2.0 * max(y1 - wrap.dv, wrap.dv - y0))      # around the center
         faces.append((f, None))
     faces.sort(key=lambda fs: -fs[0].area)
     faces = faces[:limit]
@@ -301,7 +303,7 @@ def planar_faces(V, F, world=None, min_area=MIN_FACE_AREA, limit=MAX_FACES):
         f.inner = start is not None and rays.blocked(start + 1e-3 * f.normal, f.normal)
         world_n = rot @ f.normal
         world_n /= np.linalg.norm(world_n)
-        f.direction = "cylinder" if f.wrap else _direction(-world_n if f.inner else world_n)
+        f.direction = ("cone" if isinstance(f.wrap, cylinders.Cone) else "cylinder") if f.wrap else _direction(-world_n if f.inner else world_n)
         if world is not None:
             f.height = float((np.asarray(world, dtype=float) @ np.append(f.origin, 1.0))[2])
         else:
@@ -311,9 +313,8 @@ def planar_faces(V, F, world=None, min_area=MIN_FACE_AREA, limit=MAX_FACES):
             f.seen, f.sides = _screen(rot, f.normal)
             if f.sides:
                 # its left and right edges look where the surface ends
-                ends = f.wrap.miters[[0, -1]]
-                for key, m in zip(("left", "right"), ends):
-                    f.sides[key] = _side(rot @ (m[0] * f.wrap.right + m[1] * f.wrap.front))
+                for key, outward in zip(("left", "right"), f.wrap.ends()):
+                    f.sides[key] = _side(rot @ outward)
         else:
             k, f.view = _view_turn(rot, f.u, f.v)
             _turn(f, k)
@@ -368,25 +369,38 @@ def outline_path(poly):
     return "".join(parts)
 
 
-def place(regions, face, rotation=0.0, clip=True, offset=(0.0, 0.0)):
+def place(regions, face, rotation=0.0, clip=True, offset=(0.0, 0.0), repeat=1):
     """
     Rotates the design (mm, centered on 0), moves its center to `offset` on
     the face and clips it to the face outline: it never leaves the object.
-    Returns {color: [Polygon]} in the face's 2D frame.
+    Returns {color: [Polygon]} in the face's 2D frame. All around a cylinder
+    the design crosses the seam and may be repeated `repeat` times, evenly.
     """
     dx, dy = offset
-    out = {}
-    for color, polys in regions.items():
-        placed = []
-        for p in polys:
-            q = _rotate(p, rotation, origin=(0, 0)) if rotation else p
-            if dx or dy:
-                q = _translate(q, dx, dy)
-            if clip:
-                q = q.intersection(face.polygon, grid_size=GRID)
-            placed.extend(orient(x, 1.0) for x in polygons_of(q) if x.area > 1e-6)
-        if placed:
-            out[color] = placed
+    turned = {c: [_rotate(p, rotation, origin=(0, 0)) if rotation else p for p in ps] for c, ps in regions.items()}
+    shifts = [dx]
+    if clip and face.wrap is not None and face.wrap.full:
+        around = float(face.wrap.edges[-1] - face.wrap.edges[0])
+        n = max(1, int(repeat))
+        middles = [(dx + k * around / n + around / 2) % around - around / 2 for k in range(n)]
+        shifts = [m + s for m in middles for s in (0.0, -around, around)]
+    out, taken = {}, shapely.Polygon()
+    for shift in shifts:
+        copy = {}
+        for color, polys in turned.items():
+            for p in polys:
+                q = _translate(p, shift, dy) if shift or dy else p
+                if clip:
+                    q = q.intersection(face.polygon, grid_size=GRID)
+                if len(shifts) > 1 and not taken.is_empty:       # copies that touch: the first stays
+                    q = q.difference(taken, grid_size=GRID)
+                copy.setdefault(color, []).extend(orient(x, 1.0) for x in polygons_of(q) if x.area > 1e-6)
+        new = [p for ps in copy.values() for p in ps]
+        if len(shifts) > 1 and new:
+            taken = shapely.union_all([taken] + new, grid_size=GRID)
+        for color, ps in copy.items():
+            if ps:
+                out.setdefault(color, []).extend(ps)
     return out
 
 

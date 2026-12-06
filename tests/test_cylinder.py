@@ -115,3 +115,24 @@ def test_a_long_design_on_a_fine_cylinder_stays_small():
     x = V[:, 0][F] + f.wrap.du
     spans = 1 + np.searchsorted(f.wrap.edges, x.max(1)) - np.searchsorted(f.wrap.edges, x.min(1))
     assert len(Q) <= 3 * spans.sum()          # one piece per facet spanned, not squared
+
+
+def test_all_around_a_design_crosses_the_seam_and_repeats():
+    import shapely
+    from orca_svg_multicor import faces as Fm
+
+    class W:
+        full, edges = True, [-50.0, 50.0]
+
+    face = Fm.Face()
+    face.wrap, face.polygon = W(), shapely.box(-49.995, -10, 49.995, 10)
+    design = {"#000000": [shapely.box(-5, -5, 5, 5)]}
+    crossing = Fm.place(design, face, offset=(50.0, 0.0))["#000000"]
+    assert len(crossing) == 2 and abs(sum(p.area for p in crossing) - 100) < 0.2
+    four = Fm.place(design, face, repeat=4)["#000000"]
+    assert abs(sum(p.area for p in four) - 400) < 0.2
+    crowded = Fm.place(design, face, repeat=24)["#000000"]      # copies wider than their share
+    assert shapely.union_all(crowded).area <= 99.99 * 10 + 0.2
+    assert abs(sum(p.area for p in crowded) - shapely.union_all(crowded).area) < 0.5
+    face.wrap.full = False
+    assert len(Fm.place(design, face, offset=(50.0, 0.0), repeat=4)["#000000"]) == 1

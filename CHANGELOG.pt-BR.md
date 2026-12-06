@@ -2,6 +2,21 @@
 
 [English](CHANGELOG.md) · **Português (Brasil)**
 
+## 3.21.0
+
+### Adicionado
+- "De uma imagem (PNG, JPG)…": uma figura é vetorizada em cores chapadas e
+  salva como um SVG novo.
+- "Escrever um texto…": letras a partir de uma fonte, com cor e altura.
+- Altura própria para cada cor (relevo em níveis), na unidade de "Espessura das
+  cores"; embutidas, todas continuam rentes à superfície.
+- Cilindros: o desenho atravessa a emenda, e "Repetir em volta" coloca até 24
+  cópias.
+- Cones em pé com até 30 graus de inclinação (copos, vasos, cúpulas) aparecem
+  abertos. O desenho não atravessa a emenda deles, e os últimos 2 mm junto ao
+  vértice ficam livres.
+- "Prévia 3D": gire o resultado antes de gravar qualquer coisa.
+
 ## 3.20.0
 
 ### Adicionado

@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.21.0
+
+### Added
+- "From an image (PNG, JPG)…": a picture is traced into flat colors and saved
+  as a new SVG.
+- "Type a text…": lettering from a font, with its color and letter height.
+- A height of its own for each color (stepped relief), in the unit of "Color
+  thickness"; inlaid, every color still ends flush with the surface.
+- Cylinders: the design crosses the seam, and "Repeat around" places up to 24
+  copies.
+- Upright cones leaning up to 30 degrees (cups, vases, lampshades) are offered
+  unrolled. The design does not cross their seam, and the last 2 mm around the
+  apex stay free.
+- "3D preview": turn the result around before anything is written.
+
 ## 3.20.0
 
 ### Added

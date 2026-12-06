@@ -168,6 +168,14 @@ def children(tri, sides, special):
     return [(a, ab, ca), (ab, b, bc), (bc, c, ca), (ab, bc, ca)]
 
 
+def leaves(tri, tree):
+    """[(corners, filament)] of the pieces a paint tree splits the triangle into."""
+    if not isinstance(tree, tuple):
+        return [(tri, tree)]
+    sides, special, kids = tree
+    return [leaf for c, k in zip(children(tri, sides, special), kids) for leaf in leaves(c, k)]
+
+
 # ----------------------------------------------------------------------------
 # projecting
 # ----------------------------------------------------------------------------

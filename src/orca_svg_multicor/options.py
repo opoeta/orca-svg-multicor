@@ -52,6 +52,7 @@ class Options:
         "apply_fraction": 0.85,
         "rotation": 0.0,             # degrees, counterclockwise as seen on the face
         "project_colors": False,     # apply: the filaments used take the parts' colors
+        "repeat_around": 1,          # all around a cylinder: how many copies
         "offset_x_mm": 0.0,          # the design's center on the face (face frame)
         "offset_y_mm": 0.0,
     }
@@ -88,6 +89,7 @@ class Options:
         self.apply_height_mm = _f(d["apply_height_mm"], 0.0, 0.0, 5000.0)
         self.apply_fraction = _f(d["apply_fraction"], 0.85, 0.05, 1.0)
         self.rotation = _f(d["rotation"], 0.0, -3600.0, 3600.0) % 360.0
+        self.repeat_around = _i(d["repeat_around"], 1, 1, 24)
         self.offset_x_mm = _f(d["offset_x_mm"], 0.0, -5000.0, 5000.0)
         self.offset_y_mm = _f(d["offset_y_mm"], 0.0, -5000.0, 5000.0)
 

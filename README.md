@@ -103,6 +103,14 @@ right, the main action at the top right.
    color in the drawing** (Ctrl+click to add more) and choose its filament: the
    drawing shows the filament's color. The color square of a row changes the
    color of that part; ↺ brings the original back.
+   Without an SVG: **From an image (PNG, JPG)…** traces a picture into flat
+   colors, and **Type a text…** makes one from a font. Each color can have a
+   **height of its own** (stepped relief). All around a cylinder the design
+   crosses the seam, and **Repeat around** places several copies. The
+   **3D preview** button shows the result before anything is written.
+   **Cones** leaning up to 30° (cups, vases, lampshades) are offered unrolled
+   too (*Cone (unrolled)*); on them the design does not cross the seam, and the
+   last 2 mm around the apex stay free.
 3. **Apply to**:
    - **An object on the plate**: save the project (Ctrl+S), pick the object
      and the **surface** the design goes on. The list has every flat face of
@@ -232,6 +240,7 @@ OrcaSlicer:
 | `faces.py` | the flat surfaces of an object, placing a design on one |
 | `cylinders.py` | upright cylinders: unrolling them, wrapping the design back |
 | `decal.py` | projecting a design onto any shape as color painting |
+| `raster.py` | images and typed text traced into flat-color SVGs |
 | `engine.py` | analyze / generate / apply pipeline |
 | `service.py` | messages between the page and the engine, translated |
 | `host.py` | OrcaSlicer host API, native pickers, log |
