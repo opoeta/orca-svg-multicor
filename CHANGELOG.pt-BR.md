@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **Português (Brasil)**
 
+## 3.22.1
+
+### Alterado
+- Prints e vídeos novos dos recursos e descrição do plugin atualizada. Nada
+  muda no funcionamento do plugin.
+
 ## 3.22.0
 
 ### Adicionado

@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.22.1
+
+### Changed
+- New screenshots and demo videos of the features, and an updated plugin
+  description. No change in how the plugin works.
+
 ## 3.22.0
 
 ### Added
