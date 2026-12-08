@@ -308,6 +308,8 @@ button.tag.reset { background: transparent; color: var(--accent); border-color: 
                          cursor: nwse-resize; }
 #preview_place { touch-action: none; }
 #frame_row .note { margin: 0; }
+#frame_row { grid-template-columns: auto minmax(0, 1fr); }
+#frame_row .ctl { flex-wrap: wrap; }
 
 /* rulers and guides (only the view) */
 .ruler, .ruler-corner { position: absolute; z-index: 3; background: color-mix(in srgb, var(--bg) 92%, transparent);

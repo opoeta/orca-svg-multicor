@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.22.2
+
+### Fixed
+- The contrast outline now shows in the result preview.
+- Overlapping labels on the position row in longer languages.
+
 ## 3.22.1
 
 ### Changed

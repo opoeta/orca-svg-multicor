@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Objects scaled on the plate, and the 3D preview with nothing in a group."""
+import os
 import re
 import zipfile
 
@@ -44,3 +45,14 @@ def test_uneven_scale_is_refused(tmp_path):
 def test_empty_group_in_the_preview():
     m = pack_preview([("#000000", np.empty((0, 3, 3)), False), ("#ffffff", np.eye(3)[None], False)])
     assert len(m["groups"]) == 1
+
+
+def test_result_preview_draws_the_outline():
+    from orca_svg_multicor import engine
+    from orca_svg_multicor.options import Options
+    svg = os.path.join(os.path.dirname(__file__), "..", "examples", "badge.svg")
+    plain = engine.analyze(svg, Options())
+    ringed = engine.analyze(svg, Options(outline_mm=2, outline_filament=3), filaments=[{"n": 3, "color": "#c8102e"}])
+    assert 'data-key="outline"' not in plain["preview"]
+    assert 'data-key="outline" fill="#c8102e"' in ringed["preview"].lower()
+    assert ringed["size_mm"][0] > plain["size_mm"][0] + 3

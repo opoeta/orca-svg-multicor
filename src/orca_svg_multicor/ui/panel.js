@@ -39,7 +39,7 @@
   var LIMIT = 64 * 1024 * 1024;
   var REANALYZE = ['size_mode', 'size_mm', 'max_colors', 'merge_tolerance', 'include_strokes', 'mirror',
                    'precision_mm', 'min_area_mm2', 'min_detail_mm', 'base_thickness_mm',
-                   'base_margin_mm', 'base_shape'];
+                   'base_margin_mm', 'base_shape', 'outline_mm', 'outline_filament'];
   var PLACEMENT = ['rotation', 'apply_width_mm', 'apply_height_mm', 'fit'];
   // how far past the face a design may go: covering it and this much more (engine.OVERSIZE)
   var OVERSIZE = 1.25;

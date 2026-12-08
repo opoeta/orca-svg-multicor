@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **Português (Brasil)**
 
+## 3.22.2
+
+### Corrigido
+- O contorno de contraste agora aparece na prévia do resultado.
+- Textos sobrepostos na linha de posição em idiomas mais longos.
+
 ## 3.22.1
 
 ### Alterado

@@ -269,12 +269,16 @@ def analyze(svg_path, opts, filaments=None, tr=None, rep=None, levels=False):
         })
 
     layers = [(c, c, regions[c]) for c in reversed(order)]
+    # shortcut: rings every color, unticked ones included; pass the choices here if that matters
+    ring = outline(regions, order, opts)
+    if ring:
+        layers = [("outline", _filament_color(filaments, opts.outline_filament), ring)] + layers
     base = []
     if opts.base_thickness_mm > 0:
-        base = G.base_plate([p for c in order for p in regions[c]],
+        base = G.base_plate([p for c in order for p in regions[c]] + ring,
                             opts.base_margin_mm, opts.base_shape, opts.base_corner_mm)
         layers = [("base", "#8a8f94", base)] + layers
-    allb = G.bounds_of({"x": base or [p for c in order for p in regions[c]]})
+    allb = G.bounds_of({"x": base or [p for c in order for p in regions[c]] + ring})
     size = (allb[2] - allb[0], allb[3] - allb[1]) if allb else (0.0, 0.0)
     rep.progress(1.0, "progress.done")
     return {
@@ -311,6 +315,11 @@ def _choice(choices, color, index, tr, fils, filaments=None):
     fil = _i(ch.get("filament"), suggested, 1, 64)
     enabled = ch.get("enabled", True) is not False
     return name, fil, enabled, shown
+
+
+def _filament_color(filaments, n):
+    color = next((f.get("color") for f in filaments or [] if str(f.get("n")) == str(n)), "")
+    return C.normalize_hex(color) or "#202020"
 
 
 def outline(regions, colors, opts, clip=None):
@@ -389,8 +398,8 @@ def build_parts(regions, opts, choices, tr, rep, z0=0.0, dx=0.0, dy=0.0,
         V[:, 1] += dy
         if transform is not None:
             V, F = transform(V, F)
-        color = next((f.get("color") for f in filaments or [] if str(f.get("n")) == str(opts.outline_filament)), "")
-        parts.append(Part(tr("part.outline"), V, F, C.normalize_hex(color) or "#202020", opts.outline_filament))
+        parts.append(Part(tr("part.outline"), V, F, _filament_color(filaments, opts.outline_filament),
+                          opts.outline_filament))
         if stack:
             parts[-1].band_z = color_z + usual + (total - 1) * stack
     if not parts:
