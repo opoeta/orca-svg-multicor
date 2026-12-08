@@ -24,7 +24,7 @@ REQUIRED = [
     "orca_svg_multicor/locales/en.json",
     "orca_svg_multicor/locales/pt_BR.json",
 ]
-DEPS = ["numpy", "shapely", "svgelements", "mapbox-earcut"]
+DEPS = ["numpy", "shapely", "svgelements", "mapbox-earcut", "segno"]
 
 
 def check(path):

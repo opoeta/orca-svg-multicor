@@ -30,6 +30,7 @@ RESOLUTION = 0.25             # mm: color borders are split down to edges this s
 MAX_DEPTH = 10
 STRETCHED = 0.5               # cosine: here the design comes out twice as long, or more
 PICTURE = 600                 # px: the longer side of the relief picture
+PROGRESS_EVERY = 4000         # triangles between progress reports (a chance to cancel)
 
 
 def is_decal(face):
@@ -182,8 +183,8 @@ def leaves(tri, tree):
 class _Depth:
     """What is seen first from the face's side, on a grid over the design."""
 
-    def __init__(self, pts, box, finest=RESOLUTION, cells=1200.0):
-        """pts: (n, 3, 3) triangles as (x, y, depth) in the face's frame."""
+    def __init__(self, pts, box, finest=RESOLUTION, cells=1200.0, progress=None):
+        """pts: (n, 3, 3) triangles as (x, y, depth) in the face's frame; progress(fraction) now and then."""
         x0, y0, x1, y1 = box
         self.step = max(finest, max(x1 - x0, y1 - y0) / cells)
         self.x0, self.y0 = x0, y0
@@ -194,7 +195,9 @@ class _Depth:
         self.pts = pts
         lo, hi = pts[:, :, :2].min(axis=1), pts[:, :, :2].max(axis=1)
         near = np.nonzero((hi[:, 0] >= x0) & (lo[:, 0] <= x1) & (hi[:, 1] >= y0) & (lo[:, 1] <= y1))[0]
-        for i in near.tolist():
+        for k, i in enumerate(near.tolist()):
+            if progress is not None and not k % PROGRESS_EVERY:
+                progress(k / len(near))
             i0 = max(int(np.ceil((lo[i, 0] - x0) / self.step - 0.5)), 0)
             i1 = min(int((hi[i, 0] - x0) / self.step - 0.5), nx - 1)
             j0 = max(int(np.ceil((lo[i, 1] - y0) / self.step - 0.5)), 0)
@@ -240,8 +243,8 @@ class _Depth:
             gx = x0 + (np.arange(i0, i1 + 1) + 0.5) * step
             gy = y0 + (np.arange(j0, j1 + 1) + 0.5) * step
             w = self._weights(t, gx[None, :], gy[:, None])
-            inside = (w[0] >= 0) & (w[1] >= 0) & (w[2] >= 0)
-            if inside.any():
+            inside = None if w is None else (w[0] >= 0) & (w[1] >= 0) & (w[2] >= 0)
+            if inside is not None and inside.any():
                 z = w[0] * t[0, 2] + w[1] * t[1, 2] + w[2] * t[2, 2]
                 behind = self.z[j0:j1 + 1, i0:i1 + 1][inside] > z[inside] + 0.05
                 return bool(behind.any()), bool(behind.all())
@@ -258,7 +261,7 @@ class _Depth:
         if other < 0:
             return True
         w = self._weights(self.pts[other], p[0], p[1])
-        if min(w) < -1e-6:                      # the one in front there does not reach the point
+        if w is None or min(w) < -1e-6:                      # the one in front there does not reach the point
             return True
         return float(np.dot(w, self.pts[other, :, 2])) <= p[2] + 0.05
 
@@ -270,7 +273,9 @@ class Painter:
     object, which hides what is behind it.
     """
 
-    def __init__(self, face, regions, V, F):
+    def __init__(self, face, regions, V, F, progress=None):
+        """progress(fraction): reported while seeing what hides what (first half) and painting (second)."""
+        self.progress = progress or (lambda f: None)
         self.basis = np.stack([face.u, face.v, face.normal], axis=1)
         self.origin = face.origin
         self.regions = [(n, g) for n, g in regions.items() if not g.is_empty]
@@ -280,7 +285,7 @@ class Painter:
             shapely.prepare(g)
         self.box = self.design.bounds
         pts = ((np.asarray(V, dtype=float) - self.origin) @ self.basis)[np.asarray(F)]
-        self.depth = _Depth(pts, self.box)
+        self.depth = _Depth(pts, self.box, progress=lambda f: self.progress(0.5 * f))
         self.painted = {n: 0 for n, _g in self.regions}      # leaves per filament
 
     def codes(self, V, F, old, mirrored=False):
@@ -301,7 +306,9 @@ class Painter:
         near = np.nonzero((normal[:, 2] > MIN_FACING * length) & (length > 1e-12) &
                           (hi[:, 0] >= x0) & (lo[:, 0] <= x1) & (hi[:, 1] >= y0) & (lo[:, 1] <= y1))[0]
         out = {}
-        for i in near.tolist():
+        for k, i in enumerate(near.tolist()):
+            if not k % (PROGRESS_EVERY // 4):
+                self.progress(0.5 + 0.5 * k / len(near))
             tree = decode(old[i]) if old[i] else 0
             new = self._paint((tris[i, 0], tris[i, 1], tris[i, 2]), tree, 0)
             if new != tree:

@@ -27,8 +27,19 @@
       </p>
       <input type="file" id="svg_file" accept=".svg,image/svg+xml" hidden>
       <p class="note"><a href="#" id="btn_image" data-i18n="src.image">From an image (PNG, JPG)…</a> ·
-        <a href="#" id="btn_text" data-i18n="src.text">Type a text…</a></p>
+        <a href="#" id="btn_text" data-i18n="src.text">Type a text…</a> · <a href="#" id="btn_qr" data-i18n="src.qr">QR code…</a></p>
       <input type="file" id="image_file" accept=".png,.jpg,.jpeg,.webp,.bmp,.gif,image/*" hidden>
+      <p class="note" data-i18n="drop.hint">Or drop an SVG or a picture on this page, or paste one (Ctrl+V).</p>
+      <label class="row"><span data-i18n="art.load">Saved art</span>
+        <span class="ctl"><select id="art_list"><option value="">—</option></select></span></label>
+      <label class="row"><span data-i18n="art.name">Save as</span>
+        <span class="ctl"><input id="art_name" maxlength="60"><button type="button" class="flat" id="btn_art_save" data-i18n="art.save">Save</button></span></label>
+      <div class="sub" id="qr_box" hidden>
+        <textarea id="qr_value" rows="2" maxlength="500" data-i18n-ph="qr.placeholder" data-i18n-aria="src.qr"></textarea>
+        <label class="row"><span data-i18n="qr.width">Width</span>
+          <span class="ctl"><span class="unit" data-unit="mm"><input id="qr_mm" type="number" min="10" step="1" value="30"></span></span></label>
+        <button type="button" class="flat" id="btn_qr_make" data-i18n="text.make">Create</button>
+      </div>
       <div class="sub" id="text_box" hidden>
         <textarea id="text_value" rows="2" maxlength="200" data-i18n-ph="text.placeholder" data-i18n-aria="src.text"></textarea>
         <label class="row"><span data-i18n="text.font">Font</span>
@@ -42,6 +53,8 @@
           <span class="ctl"><input type="color" id="text_color" value="#161616"></span></label>
         <label class="row"><span data-i18n="text.height">Letter height</span>
           <span class="ctl"><span class="unit" data-unit="mm"><input id="text_mm" type="number" min="2" step="1" value="12"></span></span></label>
+        <label class="row"><span data-i18n="text.arc">Arc (degrees)</span>
+          <span class="ctl"><input id="text_arc" type="number" min="-300" max="300" step="10" value="0"></span></label>
         <button type="button" class="flat" id="btn_text_make" data-i18n="text.make">Create</button>
       </div>
       <p class="note" id="layers_line" hidden><span id="layers_text"></span>
@@ -68,6 +81,9 @@
             <option value="layers" data-i18n="layer.unit">layers</option>
           </select></span></label>
       <p class="note" id="layers_note" hidden></p>
+      <label class="row"><span data-i18n="opt.stack">One nozzle: colors by layer</span>
+        <span class="ctl"><input type="checkbox" id="stack_colors" data-opt="stack_colors"
+              data-i18n-title="opt.stack_hint"></span></label>
       <label class="row"><span data-i18n="opt.max_colors">Max. colors</span>
         <span class="ctl"><input id="max_colors" type="number" min="0" max="64" step="1" data-opt="max_colors"
               data-i18n-title="opt.max_colors_hint">
@@ -87,6 +103,10 @@
       <div class="colors" id="colors" role="list"></div>
       <p class="note" id="colors_empty" data-i18n="prev.empty">Choose an SVG to see how it will be split.</p>
       <p class="note warn" id="colors_note" hidden></p>
+      <label class="row"><span data-i18n="opt.outline">Contrast outline</span>
+        <span class="ctl two"><span class="unit" data-unit="mm"><input id="outline_mm" type="number" min="0" max="50" step="0.2"
+              data-opt="outline_mm" data-i18n-title="opt.outline_hint"></span>
+          <select id="outline_filament" data-opt="outline_filament" data-i18n-aria="opt.outline_filament"></select></span></label>
     </section>
 
     <!-- TARGET ------------------------------------------------------------->
@@ -113,6 +133,20 @@
             <option value="project" data-i18n="plate.output_project">The project itself (with a backup)</option>
             <option value="copy" data-i18n="plate.output_copy">A copy (_svg.3mf)</option>
           </select></span></label>
+        <label class="row"><span data-i18n="plate.replace">Replace the design applied before</span>
+          <span class="ctl"><input type="checkbox" id="replace_prev" data-i18n-title="plate.replace_hint"></span></label>
+        <div class="row"><span></span>
+          <span class="ctl"><button type="button" class="flat" id="btn_remove" data-i18n="plate.remove">Remove the applied design</button></span></div>
+        <label class="row"><span data-i18n="plate.backups">Backups</span>
+          <span class="ctl"><select id="backup_list" data-i18n-aria="plate.backups"></select>
+            <button type="button" class="flat" id="btn_restore" data-i18n="plate.restore"
+                    data-i18n-title="plate.restore_hint">Restore</button></span></label>
+        <div class="row"><span data-i18n="queue.title">Several designs</span>
+          <span class="ctl"><button type="button" class="flat" id="btn_queue_add" data-i18n="queue.add"
+                    data-i18n-title="queue.add_hint">Add this one</button>
+            <button type="button" class="flat" id="btn_queue_run" hidden></button>
+            <button type="button" class="flat" id="btn_queue_clear" data-i18n="queue.clear" hidden>Clear</button></span></div>
+        <ul class="note" id="queue_list" hidden></ul>
         <label class="row"><span data-i18n="plate.surface">Surface</span>
           <span class="ctl"><select id="face_select" data-i18n-aria="plate.surface" disabled></select></span></label>
         <label class="row"><span data-i18n="plate.rotation">Rotation</span>
@@ -131,6 +165,9 @@
         <p class="note" data-i18n="frame.hint">In "On the object", drag the design to move it and its corner to resize it; it stays on the surface.</p>
         <label class="row" id="repeat_row" hidden><span data-i18n="apply.repeat">Repeat around</span>
           <span class="ctl"><input id="repeat_around" type="number" min="1" max="24" step="1" value="1" data-opt="repeat_around"></span></label>
+        <label class="row" id="all_row" hidden><span data-i18n="batch.all">On all identical objects</span>
+          <span class="ctl"><input type="checkbox" id="apply_all"> <span id="all_count"></span></span></label>
+        <div id="names_box" hidden><textarea id="batch_names" rows="3" data-i18n-ph="batch.names" data-i18n-aria="batch.names"></textarea></div>
         <label class="row" id="first_layer_row" hidden><span data-i18n="layer.first">First layer</span>
           <span class="ctl"><select id="first_layer" data-opt="first_layer">
             <option value="include" data-i18n="layer.first_include">With the design</option>
@@ -140,6 +177,8 @@
           <span class="ctl"><select id="fit" data-opt="fit">
             <option value="inlay" data-i18n="apply.fit_inlay">Inlaid in the surface</option>
             <option value="raised" data-i18n="apply.fit_raised">Raised on the surface</option>
+            <option value="engrave" data-i18n="apply.fit_engrave">Engraved (no color)</option>
+            <option value="emboss" data-i18n="apply.fit_emboss">Raised in the object's color</option>
           </select></span></label>
         <label class="row"><span data-i18n="apply.width">Width</span>
           <span class="ctl"><span class="unit" data-unit="mm"><input id="apply_width_mm" type="number" min="0" step="1"
@@ -153,6 +192,11 @@
       <label class="radio"><input type="radio" name="target" value="new">
         <span data-i18n="target.new">A new object on the plate</span></label>
       <div class="sub" id="target_new" hidden>
+        <label class="row"><span data-i18n="opt.press_fit">Press-fit inlay pieces</span>
+          <span class="ctl"><input type="checkbox" id="press_fit" data-opt="press_fit" data-i18n-title="opt.press_fit_hint"></span></label>
+        <label class="row"><span data-i18n="opt.clearance">Clearance per side</span>
+          <span class="ctl"><span class="unit" data-unit="mm"><input id="clearance_mm" type="number" min="0" max="2" step="0.05"
+                data-opt="clearance_mm"></span></span></label>
         <label class="row"><span data-i18n="base.section">Base plate</span>
           <span class="ctl"><span class="unit" data-unit="mm"><input id="base_thickness_mm" type="number" min="0" step="0.2"
                 data-opt="base_thickness_mm" data-i18n-title="base.hint"></span></span></label>

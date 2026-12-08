@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.22.0
+
+### Added
+- Replace or remove the design applied before, and restore a project backup from
+  the page.
+- Engrave or emboss without color; colors by layer for a single nozzle;
+  contrast outline; press-fit inlay pieces.
+- Several designs in one apply; the same design on identical objects, with one
+  name per object.
+- Saved arts, QR codes, text on an arc, dropping or pasting a drawing.
+- Estimate of filament changes and a warning for details too fine to print.
+
+### Fixed
+- 3D preview of high-poly objects; it now opens facing the design.
+- Objects scaled on the plate got the design and thickness multiplied.
+- Modifiers and negative parts counted as the object's shape.
+- A decal no longer paints the object's clones.
+- Safer writing of projects and files; faster decals on high-poly objects.
+
 ## 3.21.1
 
 ### Fixed

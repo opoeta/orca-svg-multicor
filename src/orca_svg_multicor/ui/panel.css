@@ -110,7 +110,8 @@ button.primary { font-weight: 600; min-width: 150px; }
 .c-fil select { flex: 1 1 auto; min-width: 0; padding: 3px 6px; text-overflow: ellipsis; }
 .c-line2 .c-height { flex: 0 0 56px; width: 56px; min-width: 0; padding: 3px 4px; }
 .no-height .c-height { display: none; }
-#text_box textarea { width: 100%; resize: vertical; font: inherit; }
+#names_box textarea { width: 100%; box-sizing: border-box; }
+#qr_box textarea, #text_box textarea { width: 100%; resize: vertical; font: inherit; }
 .canvas { position: relative; }
 #viewer { position: absolute; inset: 0; z-index: 8; background: var(--bg); }
 #viewer canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }

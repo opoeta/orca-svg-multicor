@@ -27,7 +27,7 @@ release publishes the new version there, with its changelog.
    | --- | --- |
    | Name | SVG Multicolor |
    | Plugin image | `cover.png` in this folder (320 × 320) |
-   | Description | below |
+   | Description | `DESCRIPTION.md` in this folder |
    | Version | the version of the file you uploaded |
    | Plugin type | Script (it also adds a page next to Prepare/Preview) |
    | Changelog | `python tools/cloud_notes.py <version>`: that version's notes as plain text, English and Portuguese |
@@ -67,19 +67,5 @@ release publishes the new version there, with its changelog.
 
 ## Description
 
-> Turns a multicolor SVG (a logo, a sign, a sticker design) into one printable
-> part per color, aligned and already assigned to your filaments. Applies the
-> colors to the surface you choose of an object on the plate (the top, a side,
-> the floor of a tray...), inlaid or raised, or adds them as a new object,
-> optionally on a base plate. Understands the SVG like a browser:
-> stacked shapes, fill rules, strokes, gradients. Limits the colors to your
-> filaments and matches each color to the closest one. A page next to Prepare
-> and Preview, in 13 languages, following OrcaSlicer's language.
->
-> Source and issues: https://github.com/opoeta/orca-svg-multicor
->
-> ![The page, next to Prepare and Preview: the design on the chosen surface](https://raw.githubusercontent.com/opoeta/orca-svg-multicor/main/docs/screenshot.png)
->
-> ![A new object on a base plate](https://raw.githubusercontent.com/opoeta/orca-svg-multicor/main/docs/screenshot-new.png)
->
-> ![Settings in the Config tab](https://raw.githubusercontent.com/opoeta/orca-svg-multicor/main/docs/config.png)
+Paste [`DESCRIPTION.md`](DESCRIPTION.md) (English, Portuguese, Spanish, French,
+Italian, Russian, Chinese). Its images are served from the `main` branch.

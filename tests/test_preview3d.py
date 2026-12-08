@@ -41,3 +41,13 @@ def test_preview_shows_object_and_colors_and_writes_nothing(tmp_path, surface):
 def test_preview_of_a_new_object(tmp_path):
     groups = engine.generate(SVG, str(tmp_path / "none"), Options(), preview=True)
     assert len(groups) >= 3 and not os.path.exists(tmp_path / "none")
+
+
+def test_packed_preview_keeps_the_corners():
+    import base64
+    import zlib
+    from orca_svg_multicor.service import pack_preview
+    tris = np.random.default_rng(0).uniform(-80, 220, (50, 3, 3))
+    m = pack_preview([("#ff0000", tris, False)])
+    q = np.frombuffer(zlib.decompress(base64.b64decode(m["groups"][0]["data"])), "<i2")
+    assert np.allclose(q.reshape(-1, 3, 3) * m["step"] + m["low"], tris, atol=m["step"])

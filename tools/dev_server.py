@@ -77,7 +77,25 @@ MOCK_BRIDGE = """<script>
         if (r) { r.checked = true; r.dispatchEvent(new Event('change')); } }
       if (q.get('adv')) document.getElementById('adv').open = true;
       if (q.get('svg')) window.__svgmUse && window.__svgmUse(q.get('svg'));
+      if (q.get('text')) { var el = function (i) { return document.getElementById(i); };
+        el('btn_text').click(); el('text_value').value = q.get('text'); el('text_color').value = '#c8102e'; el('btn_text_make').click();
+        setTimeout(function () { if (!el('wizard').hidden) el('wiz_close').click(); }, 4000); }
+      if (q.get('face')) demo(q);
     }, 50);
+  }
+  // &face=<start of the surface's name>&repeat=3&view3d=1: waits for the list, then acts
+  function demo(q) {
+    var el = function (i) { return document.getElementById(i); };
+    setTimeout(function () {
+      var list = el('face_select'), o = [].find.call(list.options, function (o) { return o.text.indexOf(q.get('face')) === 0; });
+      if (!o) return demo(q);
+      if (!el('wizard').hidden) el('wiz_close').click();
+      list.value = o.value; list.dispatchEvent(new Event('change', { bubbles: true }));
+      setTimeout(function () {
+        if (q.get('repeat')) { el('repeat_around').value = q.get('repeat'); el('repeat_around').dispatchEvent(new Event('change', { bubbles: true })); }
+        if (q.get('view3d')) setTimeout(function () { el('btn_3d').click(); }, 1500);
+      }, 2500);
+    }, 500);
   }
   function dispatch(list) {
     list.forEach(function (m) {
@@ -185,7 +203,8 @@ def make_handler(service, outbox, lock, lang):
                 self._send(404, "not found", "text/plain")
 
         def do_POST(self):
-            if self.path != "/msg":
+            origin = self.headers.get("Origin")
+            if self.path != "/msg" or (origin and origin.split("//")[-1] != self.headers.get("Host")):
                 self._send(404, "not found", "text/plain")
                 return
             n = int(self.headers.get("Content-Length") or 0)

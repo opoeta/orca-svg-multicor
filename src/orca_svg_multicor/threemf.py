@@ -90,78 +90,91 @@ def orca_model_files(parts, object_name, object_file="3D/Objects/object_1.model"
     Returns {archive_name: text} for the model part of an Orca project.
     Part ids are 1..N, the assembled object id is N + 1.
     """
-    n = len(parts)
-    obj_id = n + 1
-    sub = io.StringIO()
-    w = sub.write
-    w('<?xml version="1.0" encoding="UTF-8"?>\n')
-    w(f'<model unit="millimeter" xml:lang="en-US" xmlns="{CORE_NS}" '
-      f'xmlns:BambuStudio="{BBS_NS}" xmlns:p="{PROD_NS}" requiredextensions="p">\n')
-    w(' <metadata name="BambuStudio:3mfVersion">1</metadata>\n')
-    w(" <resources>\n")
-    for i, part in enumerate(parts, start=1):
-        w(f'  <object id="{i}" p:UUID="{_uuid()}" type="model">\n')
-        w(mesh_xml(part.V, part.F))
+    return orca_objects_files([(object_name, parts, (0.0, 0.0))], [object_file])
+
+
+def orca_objects_files(objects, object_files=None):
+    """
+    {archive_name: text} of an Orca project with several objects:
+    [(name, [Part], (x, y) on the plate)], each with its meshes in its own
+    3D/Objects/object_k.model. Ids: an object's parts, then the object.
+    """
+    head = (f'<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="{CORE_NS}" '
+            f'xmlns:BambuStudio="{BBS_NS}" xmlns:p="{PROD_NS}" requiredextensions="p">\n')
+    files, next_id = {}, 1
+    root, cfg, items, rels = io.StringIO(), io.StringIO(), [], []
+    root.write(head)
+    root.write(f' <metadata name="Application">{attr(application_tag())}</metadata>\n')
+    root.write(' <metadata name="BambuStudio:3mfVersion">1</metadata>\n')
+    root.write(f' <metadata name="Title">{attr(objects[0][0] if objects else "")}</metadata>\n')
+    root.write(" <resources>\n")
+    cfg.write('<?xml version="1.0" encoding="UTF-8"?>\n<config>\n')
+    for k, (object_name, parts, (x, y)) in enumerate(objects):
+        object_file = object_files[k] if object_files else f"3D/Objects/object_{k + 1}.model"
+        ids = list(range(next_id, next_id + len(parts)))
+        obj_id = next_id + len(parts)
+        next_id = obj_id + 1
+        sub = io.StringIO()
+        w = sub.write
+        w(head)
+        w(' <metadata name="BambuStudio:3mfVersion">1</metadata>\n')
+        w(" <resources>\n")
+        for i, part in zip(ids, parts):
+            w(f'  <object id="{i}" p:UUID="{_uuid()}" type="model">\n')
+            w(mesh_xml(part.V, part.F))
+            w("  </object>\n")
+        w(" </resources>\n <build/>\n</model>\n")
+        files[object_file] = sub.getvalue()
+        rels.append(f' <Relationship Target="/{object_file}" Id="rel-{k + 1}" Type="{MODEL_REL}"/>\n')
+
+        w = root.write
+        w(f'  <object id="{obj_id}" p:UUID="{_uuid()}" type="model">\n   <components>\n')
+        for i in ids:
+            w(f'    <component p:path="/{object_file}" objectid="{i}" '
+              f'p:UUID="{_uuid()}" transform="{IDENTITY_3X4}"/>\n')
+        w("   </components>\n  </object>\n")
+        place = IDENTITY_3X4 if not (x or y) else f"1 0 0 0 1 0 0 0 1 {x:.4f} {y:.4f} 0"
+        items.append(f'  <item objectid="{obj_id}" p:UUID="{_uuid()}" transform="{place}" printable="1"/>\n')
+
+        w = cfg.write
+        w(f'  <object id="{obj_id}">\n')
+        w(f'    <metadata key="name" value="{attr(object_name)}"/>\n')
+        w(f'    <metadata key="extruder" value="{parts[0].extruder if parts else 1}"/>\n')
+        w(f'    <metadata face_count="{sum(len(p.F) for p in parts)}"/>\n')
+        for i, part in zip(ids, parts):
+            w(f'    <part id="{i}" subtype="{attr(part.subtype)}">\n')
+            w(f'      <metadata key="name" value="{attr(part.name)}"/>\n')
+            w(f'      <metadata key="matrix" value="{IDENTITY_4X4}"/>\n')
+            w(f'      <metadata key="extruder" value="{part.extruder}"/>\n')
+            w(f'      <mesh_stat face_count="{len(part.F)}" edges_fixed="0" '
+              f'degenerate_facets="0" facets_removed="0" facets_reversed="0" '
+              f'backwards_edges="0"/>\n')
+            w("    </part>\n")
         w("  </object>\n")
-    w(" </resources>\n <build/>\n</model>\n")
-
-    root = io.StringIO()
-    w = root.write
-    w('<?xml version="1.0" encoding="UTF-8"?>\n')
-    w(f'<model unit="millimeter" xml:lang="en-US" xmlns="{CORE_NS}" '
-      f'xmlns:BambuStudio="{BBS_NS}" xmlns:p="{PROD_NS}" requiredextensions="p">\n')
-    w(f' <metadata name="Application">{attr(application_tag())}</metadata>\n')
-    w(' <metadata name="BambuStudio:3mfVersion">1</metadata>\n')
-    w(f' <metadata name="Title">{attr(object_name)}</metadata>\n')
-    w(" <resources>\n")
-    w(f'  <object id="{obj_id}" p:UUID="{_uuid()}" type="model">\n   <components>\n')
-    for i in range(1, n + 1):
-        w(f'    <component p:path="/{object_file}" objectid="{i}" '
-          f'p:UUID="{_uuid()}" transform="{IDENTITY_3X4}"/>\n')
-    w("   </components>\n  </object>\n </resources>\n")
-    w(f' <build p:UUID="{_uuid()}">\n')
-    w(f'  <item objectid="{obj_id}" p:UUID="{_uuid()}" '
-      f'transform="{IDENTITY_3X4}" printable="1"/>\n')
-    w(" </build>\n</model>\n")
-
-    rels = (f'<?xml version="1.0" encoding="UTF-8"?>\n'
-            f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
-            f' <Relationship Target="/{object_file}" Id="rel-1" Type="{MODEL_REL}"/>\n'
-            f'</Relationships>\n')
-
-    cfg = io.StringIO()
-    w = cfg.write
-    w('<?xml version="1.0" encoding="UTF-8"?>\n<config>\n')
-    w(f'  <object id="{obj_id}">\n')
-    w(f'    <metadata key="name" value="{attr(object_name)}"/>\n')
-    w(f'    <metadata key="extruder" value="{parts[0].extruder if parts else 1}"/>\n')
-    w(f'    <metadata face_count="{sum(len(p.F) for p in parts)}"/>\n')
-    for i, part in enumerate(parts, start=1):
-        w(f'    <part id="{i}" subtype="{attr(part.subtype)}">\n')
-        w(f'      <metadata key="name" value="{attr(part.name)}"/>\n')
-        w(f'      <metadata key="matrix" value="{IDENTITY_4X4}"/>\n')
-        w(f'      <metadata key="extruder" value="{part.extruder}"/>\n')
-        w(f'      <mesh_stat face_count="{len(part.F)}" edges_fixed="0" '
-          f'degenerate_facets="0" facets_removed="0" facets_reversed="0" '
-          f'backwards_edges="0"/>\n')
-        w("    </part>\n")
-    w("  </object>\n</config>\n")
-
-    return {
-        "3D/3dmodel.model": root.getvalue(),
-        "3D/_rels/3dmodel.model.rels": rels,
-        object_file: sub.getvalue(),
-        "Metadata/model_settings.config": cfg.getvalue(),
-    }
+    root.write(" </resources>\n")
+    root.write(f' <build p:UUID="{_uuid()}">\n' + "".join(items) + " </build>\n</model>\n")
+    cfg.write("</config>\n")
+    files["3D/3dmodel.model"] = root.getvalue()
+    files["3D/_rels/3dmodel.model.rels"] = (
+        f'<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
+        + "".join(rels) + '</Relationships>\n')
+    files["Metadata/model_settings.config"] = cfg.getvalue()
+    return files
 
 
-def write_orca_project(path, parts, object_name):
-    files = orca_model_files(parts, object_name)
+def write_orca_objects(path, objects):
+    """A new project with several objects: [(name, [Part], (x, y))]."""
+    files = orca_objects_files(objects)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", CONTENT_TYPES)
         z.writestr("_rels/.rels", ROOT_RELS)
         for name, text in files.items():
             z.writestr(name, text)
+
+
+def write_orca_project(path, parts, object_name):
+    write_orca_objects(path, [(object_name, parts, (0.0, 0.0))])
 
 
 # ----------------------------------------------------------------------------

@@ -87,6 +87,7 @@
     renderAnalysisInfo();
     updateMergeOut();
     updateLayers();
+    renderQueue();
   }
 
   /* ------------------------------------------------------------ bridge */
@@ -146,7 +147,7 @@
     bar.setAttribute('aria-valuenow', String(pct));
   }
 
-  var ACTION_BUTTONS = ['btn_run', 'btn_svg_pick', 'btn_plate_read'];
+  var ACTION_BUTTONS = ['btn_run', 'btn_svg_pick', 'btn_plate_read', 'btn_remove', 'btn_queue_add', 'btn_queue_run'];
   function begin(action, key, params) {
     S.busy = action;
     ACTION_BUTTONS.forEach(function (id) { $(id).disabled = true; });
@@ -168,7 +169,7 @@
   function readOpt(e) {
     if (e.type === 'checkbox') return e.checked;
     if (e.type === 'number' || e.type === 'range') return e.value === '' ? 0 : num(e.value, 0);
-    if (e.id === 'base_filament') return parseInt(e.value, 10) || 1;
+    if (e.id === 'base_filament' || e.id === 'outline_filament') return parseInt(e.value, 10) || 1;
     if (e.id === 'rotation') return num(e.value, 0);
     return e.value;
   }
@@ -235,6 +236,7 @@
     $('fit_row').hidden = decal;
     var face = S.target === 'plate' && selectedFace();
     $('repeat_row').hidden = !(face && face.full);
+    updateTwins();
     $('colors').classList.toggle('no-height', decal);
     // the colors' own heights are in the unit chosen here: another unit starts over
     var unit = $('thickness_mode').value, inLayers = unit === 'layers';
@@ -319,6 +321,7 @@
   }
   function renderBaseFilament() {
     filamentOptions($('base_filament'), S.settings.base_filament || $('base_filament').value || 1);
+    filamentOptions($('outline_filament'), $('outline_filament').value || S.settings.outline_filament || 1);
   }
 
   /* ------------------------------------------------------------ renderers */
@@ -365,8 +368,9 @@
       dims.title = dims.textContent;
     }
     warn.textContent = '';
-    (a.warnings || []).forEach(function (w) { warn.appendChild(el('li', null, w)); });
-    warn.hidden = !(a.warnings || []).length;
+    var lines = (a.warnings || []).concat(S.notes || []);     // notes: what the last apply said to do
+    lines.forEach(function (w) { warn.appendChild(el('li', null, w)); });
+    warn.hidden = !lines.length;
   }
 
   function currentView() {
@@ -976,6 +980,16 @@
       if (face.seen && viewKeys(face.seen)) caption.push(t(SEEN[face.seen], { keys: viewKeys(face.seen) }));
       if (viewTurn()) caption.push(t('place.turned', { deg: viewTurn() }));
       if (face.relief) caption.push(t('place.relief'));
+      // upper bound: every layer the design crosses visits each of its filaments once
+      var est = S.analysis && placement(S.analysis, face, rotation());
+      if (est) {
+        var inks = colorsPayload().filter(function (c) { return c.enabled; }).map(function (c) { return c.filament; })
+          .filter(function (f, i, all) { return all.indexOf(f) === i; }).length;
+        var flat = face.dir === 'top' || face.dir === 'bottom';
+        var tall = flat ? num($('thickness_mm').value, 0.6) : est.h;
+        if ($('thickness_mode').value === 'layers' && flat) tall = num($('thickness_layers').value, 3) * currentHeights().lh;
+        if (inks) caption.push(t('place.changes', { n: Math.ceil(tall / currentHeights().lh - 1e-6) * inks }));
+      }
       var seen = caption.length ? '<div class="seen">' + esc(caption.join(' \u00b7 ')) + '</div>' : '';
       var context = face.context ? '<path class="context" d="' + face.context + '"/>' : '';
       var relief = '';
@@ -1312,15 +1326,60 @@
     renderPreview();
   }
 
-  function sendApply() {
+  function applyMessage() {
     var item = plateItem(), face = selectedFace();
     var msg = jobMessage('apply');
     msg.project = S.plate.project;
     msg.object_id = item.object_id;
     msg.face_id = face ? face.id : null;
     msg.paint = paintOps();
+    msg.replace = $('replace_prev').checked;
+    if (allTwins()) {
+      msg.object_ids = twins();
+      var names = $('batch_names').value.split('\n').map(function (n) { return n.trim(); }).filter(Boolean);
+      if (names.length) msg.pictures = names.map(function (n) { var d = textCanvas([n]); return picture(d.canvas, 1, d.widthMm); });
+    }
+    return msg;
+  }
+  function sendApply() {
     begin('apply', 'status.applying');
-    send(msg);
+    send(applyMessage());
+  }
+
+  /* ------------------------------------------------------------ several designs in one apply */
+  S.queue = [];
+  function queueAdd() {
+    var item = plateItem();
+    if (S.busy || !S.svg || !S.analysis || !item || !item.object_id) { setStatus('error.no_svg', null, 'err'); return; }
+    if (!facesFresh()) { ensureFaces(); setStatus('queue.wait', null, 'err'); return; }
+    var q = S.queue[0];
+    if (q && (q.project !== S.plate.project || q.mtime !== S.faces.mtime)) S.queue = [];   // another file: start over
+    var msg = applyMessage();
+    msg.mtime = S.faces.mtime;
+    msg.label = t('queue.item', { svg: basename(S.svg), object: item.name });
+    S.queue.push(msg);
+    renderQueue();
+    setStatus('queue.added', { n: S.queue.length }, 'ok');
+  }
+  function renderQueue() {
+    var list = $('queue_list'), n = S.queue.length;
+    list.textContent = '';
+    S.queue.forEach(function (q) { list.appendChild(el('li', null, q.label)); });
+    list.hidden = $('btn_queue_run').hidden = $('btn_queue_clear').hidden = !n;
+    $('btn_queue_run').textContent = t('queue.run', { n: n });
+  }
+  function queueRun() {
+    if (S.busy || !S.queue.length) return;
+    var queue = S.queue;
+    S.plateThen = function () {
+      if (S.plate.project !== queue[0].project) { end(); setStatus('error.queue_stale', null, 'err'); return; }
+      S.queueSent = true;
+      begin('apply', 'status.applying');
+      send({ action: 'apply', project: queue[0].project, queue: queue, mtime: queue[0].mtime, reopen: true,
+             replace: $('replace_prev').checked, options: { apply_output: $('apply_output').value },
+             filaments: S.filaments.length ? S.filaments : null });
+    };
+    readPlate(true);
   }
 
   function renderColors() {
@@ -1735,6 +1794,9 @@
   function upload(input) {
     var f = input.files && input.files[0];
     input.value = '';
+    svgFile(f);
+  }
+  function svgFile(f) {
     if (!f) return;
     if (f.size > LIMIT) { setStatus('error.too_big', null, 'err'); return; }
     var r = new FileReader();
@@ -1750,18 +1812,25 @@
   var TRACE_SIDE = 600, TEXT_PX = 200, TEXT_SIDE = 1600;
 
   // the canvas's pixels go to the plugin, which saves them as an SVG
-  function sendPicture(canvas, name, colors, widthMm) {
+  function picture(canvas, colors, widthMm) {
     var data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
     var parts = [];
     for (var i = 0; i < data.length; i += 0x8000) parts.push(String.fromCharCode.apply(null, data.subarray(i, i + 0x8000)));
+    return { width: canvas.width, height: canvas.height, data: btoa(parts.join('')), colors: colors, width_mm: widthMm };
+  }
+  function sendPicture(canvas, name, colors, widthMm) {
+    var msg = picture(canvas, colors, widthMm);
+    msg.action = 'trace'; msg.name = name;
     begin('trace', 'status.uploading', { name: name });
-    send({ action: 'trace', name: name, width: canvas.width, height: canvas.height, data: btoa(parts.join('')),
-           colors: colors, width_mm: widthMm });
+    send(msg);
   }
 
   function uploadImage(input) {
     var f = input.files && input.files[0];
     input.value = '';
+    imageFile(f);
+  }
+  function imageFile(f) {
     if (!f || S.busy) return;
     if (f.size > LIMIT) { setStatus('error.too_big', null, 'err'); return; }
     var url = URL.createObjectURL(f), img = new Image();
@@ -1778,28 +1847,168 @@
     img.src = url;
   }
 
-  function makeText() {
-    var lines = $('text_value').value.replace(/\s+$/, '').split('\n');
-    if (S.busy || !lines.join('').trim()) return;
+  /* ------------------------------------------------------------ dropped or pasted */
+  // an SVG or a picture dropped on the page, or pasted (also SVG code copied as text)
+  function takeFile(f) {
+    if (!f || S.busy) return false;
+    if (/\.svg$/i.test(f.name || '') || f.type === 'image/svg+xml') { svgFile(f); return true; }
+    if (/^image\//.test(f.type || '')) { imageFile(f); return true; }
+    return false;
+  }
+  function hasFiles(e) {
+    return !!(e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0);
+  }
+  function wireDrop() {
+    window.addEventListener('dragover', function (e) { if (hasFiles(e)) e.preventDefault(); });
+    window.addEventListener('drop', function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();                       // or the window opens the file in place of the page
+      if (!takeFile(e.dataTransfer.files[0])) setStatus('drop.unknown', null, 'err');
+    });
+    document.addEventListener('paste', function (e) {
+      var tag = (e.target && e.target.tagName) || '', cd = e.clipboardData;
+      if (!cd || tag === 'INPUT' || tag === 'TEXTAREA' || S.busy) return;
+      for (var i = 0; i < (cd.items || []).length; i++) {
+        if (cd.items[i].kind === 'file' && takeFile(cd.items[i].getAsFile())) { e.preventDefault(); return; }
+      }
+      var text = cd.getData('text/plain') || '';
+      if (!/<svg[\s>]/i.test(text)) return;
+      e.preventDefault();
+      if (text.length > LIMIT) { setStatus('error.too_big', null, 'err'); return; }
+      begin('upload', 'status.uploading', { name: "pasted.svg" });
+      send({ action: 'upload', kind: 'svg', name: "pasted.svg", data: text, binary: false });
+    });
+  }
+
+  // the lettering drawn with the form's font, color and arc
+  function textCanvas(lines) {
     var family = '"' + ($('text_font').value.replace(/["\\]/g, '') || 'Arial') + '", sans-serif';
     var weight = $('text_bold').checked ? 'bold ' : '';
-    var c = document.createElement('canvas'), g = c.getContext('2d');
-    var px = TEXT_PX, wide = function () {
+    var arc = lines.length === 1 ? Math.max(-300, Math.min(300, num($('text_arc').value, 0))) * Math.PI / 180 : 0;
+    var c = document.createElement('canvas'), g = c.getContext('2d'), px = TEXT_PX, spots, box;
+    var layout = function () {
       g.font = weight + px + 'px ' + family;
-      return Math.max.apply(null, lines.map(function (l) { return g.measureText(l).width; }));
+      if (!arc) {
+        var w = Math.max.apply(null, lines.map(function (l) { return g.measureText(l).width; }));
+        box = [-(w + px) / 2, 0, (w + px) / 2, (lines.length * 1.25 + 0.5) * px];
+        spots = lines.map(function (l, i) { return [l, 0, px * (1.15 + i * 1.25), 0]; });
+        return;
+      }
+      var chars = Array.from(lines[0]), total = g.measureText(lines[0]).width;
+      var r = Math.max(px, total / Math.abs(arc)), up = arc > 0 ? 1 : -1, done = '';
+      box = [1e9, 1e9, -1e9, -1e9];
+      spots = chars.map(function (ch) {
+        var before = g.measureText(done).width;
+        done += ch;
+        var a = ((before + g.measureText(done).width) / 2 - total / 2) / r;
+        var x = r * Math.sin(a), y = -up * r * Math.cos(a);
+        box = [Math.min(box[0], x - px * 1.3), Math.min(box[1], y - px * 1.3),
+               Math.max(box[2], x + px * 1.3), Math.max(box[3], y + px * 1.3)];
+        return [ch, x, y, up * a];
+      });
     };
-    var w = wide(), tall = lines.length * 1.25 + 0.5;
-    var k = Math.min(1, TEXT_SIDE / (w + px), TEXT_SIDE / (tall * px));
-    px *= k; w = wide();
-    c.width = Math.ceil(w + px); c.height = Math.ceil(tall * px);
+    layout();
+    var k = Math.min(1, TEXT_SIDE / (box[2] - box[0]), TEXT_SIDE / (box[3] - box[1]));
+    if (k < 1) { px *= k; layout(); }
+    c.width = Math.ceil(box[2] - box[0]); c.height = Math.ceil(box[3] - box[1]);
     g.font = weight + px + 'px ' + family;             // resizing the canvas forgot it
     g.fillStyle = $('text_color').value;
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-    lines.forEach(function (l, i) { g.fillText(l, c.width / 2, px * (1.15 + i * 1.25)); });
+    spots.forEach(function (p) {
+      g.save(); g.translate(p[1] - box[0], p[2] - box[1]); g.rotate(p[3]); g.fillText(p[0], 0, 0); g.restore();
+    });
     // "letter height" is a capital's
     var cap = g.measureText('H').actualBoundingBoxAscent || px * 0.72;
+    return { canvas: c, widthMm: c.width * num($('text_mm').value, 12) / cap };
+  }
+
+  function makeText() {
+    var lines = $('text_value').value.replace(/\s+$/, '').split('\n');
+    if (S.busy || !lines.join('').trim()) return;
+    var drawn = textCanvas(lines);
     var name = lines.join(' ').replace(/[^\w\u00C0-\u024F -]/g, '').trim().slice(0, 40) || 'text';
-    sendPicture(c, name, 1, c.width * num($('text_mm').value, 12) / cap);
+    sendPicture(drawn.canvas, name, 1, drawn.widthMm);
+  }
+
+  /* ------------------------------------------------------------ the same on identical objects */
+  function twins() {
+    var item = S.target === 'plate' && plateItem();
+    if (!item) return [];
+    var like = function (o) { return JSON.stringify([o.size, o.parts]); };
+    return (S.plate.objects || []).filter(function (o) { return o.object_id && like(o) === like(item); })
+      .map(function (o) { return o.object_id; })
+      .filter(function (id, i, all) { return all.indexOf(id) === i; });
+  }
+  function allTwins() { return !$('all_row').hidden && $('apply_all').checked; }
+
+  /* ------------------------------------------------------------ remove, backups */
+  function removeDesign() {
+    var item = plateItem();
+    if (S.busy || !item) return;
+    S.plateThen = function () {
+      begin('remove', 'status.removing');
+      send({ action: 'remove', project: S.plate.project, object_id: item.object_id,
+             object_ids: allTwins() ? twins() : null, options: options() });
+    };
+    readPlate(true);
+  }
+  function onBackups(m) {
+    var sel = $('backup_list');
+    if (!S.plate || m.project !== S.plate.project) return;
+    sel.textContent = '';
+    (m.items || []).forEach(function (b) { sel.add(new Option(b.time, b.name)); });
+    if (!sel.length) { var none = new Option(t('plate.no_backups'), ''); none.disabled = true; sel.add(none); }
+    $('btn_restore').disabled = !(m.items || []).length;
+  }
+  function restoreBackup() {
+    var name = $('backup_list').value;
+    if (S.busy || !name || !S.plate || !S.plate.project) return;
+    begin('restore', 'status.restoring');
+    send({ action: 'restore', project: S.plate.project, name: name });
+  }
+
+  function updateTwins() {
+    var n = twins().length;
+    $('all_row').hidden = n < 2;
+    $('all_count').textContent = n < 2 ? '' : '(' + n + ')';
+    $('names_box').hidden = n < 2 || !$('apply_all').checked;
+  }
+
+  /* ------------------------------------------------------------ saved arts */
+  var ARTS = {}, artPending = null;
+  function saveArt() {
+    var name = $('art_name').value.trim();
+    if (!name || !S.svg || !S.analysis) { setStatus('error.no_svg', null, 'err'); return; }
+    var msg = jobMessage('save');
+    send({ action: 'arts', save: name, art: { svg: S.svg, options: msg.options, rows: S.rows,
+                                              frame: { ox: S.frame.ox, oy: S.frame.oy } } });
+  }
+  function onArts(m) {
+    ARTS = m.arts || {};
+    var list = $('art_list');
+    list.length = 1;
+    Object.keys(ARTS).sort().forEach(function (n) { list.add(new Option(n, n)); });
+    if (m.saved) { list.value = m.saved; setStatus('art.saved', { name: m.saved }, 'ok'); }
+  }
+  function loadArt() {
+    var art = ARTS[$('art_list').value];
+    if (!art || S.busy) return;
+    $('art_name').value = $('art_list').value;
+    var opts = art.options || {};
+    opts.target = S.target;
+    fillForm(opts);
+    useSvg(art.svg);
+    artPending = art;                       // colors and position once the drawing is read
+    S.askColors = false;
+  }
+  function applyArt() {
+    var art = artPending;
+    if (!art || art.svg !== S.svg) return;
+    artPending = null;
+    Object.keys(art.rows || {}).forEach(function (k) { if (S.rows[k]) S.rows[k] = art.rows[k]; });
+    S.hiddenLayers = (art.options || {}).hidden_layers || [];
+    S.frame.ox = (art.frame || {}).ox || 0;
+    S.frame.oy = (art.frame || {}).oy || 0;
   }
 
   /* ------------------------------------------------------------ 3D preview */
@@ -1819,8 +2028,29 @@
     send(msg);
   }
 
+  // the corners arrive deflated, on a 16-bit grid (see pack_preview)
+  function unpack3d(m) {
+    return Promise.all(m.groups.map(function (g) {
+      var bin = atob(g.data), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var plain = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+      return new Response(plain).arrayBuffer().then(function (buf) {
+        var q = new Int16Array(buf), p = new Float32Array(q.length);
+        for (var i = 0; i < q.length; i++) p[i] = m.low[i % 3] + q[i] * m.step;
+        return { color: g.color, over: g.over, points: p };
+      });
+    }));
+  }
+
   function on3d(m) {
     if (S.busy === 'preview3d') end();
+    Promise.resolve().then(function () { return unpack3d(m); }).then(show3d).catch(function (e) {
+      $('viewer').hidden = true;
+      setStatus('error.unexpected', { detail: String(e && e.message || e) }, 'err');
+    });
+  }
+
+  function show3d(groups) {
     $('viewer').hidden = false;
     var cv = $('viewer_canvas'), gl = V3.gl || (V3.gl = cv.getContext('webgl'));
     if (!gl) { $('viewer').hidden = true; setStatus('error.no_webgl', null, 'err'); return; }
@@ -1834,10 +2064,8 @@
     }
     var lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
     (V3.groups || []).forEach(function (g) { gl.deleteBuffer(g.buf); });
-    V3.groups = m.groups.map(function (g) {
-      var bin = atob(g.data), bytes = new Uint8Array(bin.length);
-      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      var p = new Float32Array(bytes.buffer), out = new Float32Array(p.length * 2);
+    V3.groups = groups.map(function (g) {
+      var p = g.points, out = new Float32Array(p.length * 2);
       for (var t = 0; t < p.length; t += 9) {
         var ax = p[t + 3] - p[t], ay = p[t + 4] - p[t + 1], az = p[t + 5] - p[t + 2];
         var bx = p[t + 6] - p[t], by = p[t + 7] - p[t + 1], bz = p[t + 8] - p[t + 2];
@@ -1857,6 +2085,17 @@
                rgb: [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16) / 255; }) };
     });
     V3.center = [0, 1, 2].map(function (d) { return (lo[d] + hi[d]) / 2; });
+    var sum = [0, 0, 0], count = 0;
+    groups.forEach(function (g) {
+      if (g.color === '#9aa0a6') return;
+      for (var i = 0; i < g.points.length; i++) sum[i % 3] += g.points[i];
+      count += g.points.length / 3;
+    });
+    var to = sum.map(function (v, d) { return count ? v / count - V3.center[d] : 0; });
+    var flatLen = Math.hypot(to[0], to[1]), len = Math.hypot(flatLen, to[2]);
+    V3.zoom = 1;
+    V3.yaw = flatLen > 0.2 * len ? Math.atan2(to[0], -to[1]) - 0.25 : -0.5;
+    V3.pitch = len > 1e-6 ? Math.max(0.25, Math.min(1.35, Math.asin(to[2] / len))) : 0.45;
     V3.radius = Math.sqrt([0, 1, 2].reduce(function (s, d) { return s + Math.pow(hi[d] - lo[d], 2); }, 0)) / 2 || 1;
     draw3d();
   }
@@ -1892,6 +2131,17 @@
   function wire3d() {
     var cv = $('viewer_canvas'), from = null;
     $('btn_3d').addEventListener('click', ask3d);
+    $('apply_all').addEventListener('change', updateTwins);
+    $('plate_object').addEventListener('change', updateTwins);
+    $('btn_art_save').addEventListener('click', saveArt);
+    $('btn_qr').addEventListener('click', function (e) { e.preventDefault(); $('qr_box').hidden = !$('qr_box').hidden; });
+    $('btn_qr_make').addEventListener('click', function () {
+      var text = $('qr_value').value.trim();
+      if (S.busy || !text) return;
+      begin('trace', 'status.uploading', { name: 'QR code' });
+      send({ action: 'qr', text: text, width_mm: num($('qr_mm').value, 30) });
+    });
+    $('art_list').addEventListener('change', loadArt);
     $('viewer_close').addEventListener('click', function () { $('viewer').hidden = true; });
     cv.addEventListener('pointerdown', function (e) { from = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
     cv.addEventListener('pointerup', function () { from = null; });
@@ -2203,6 +2453,8 @@
       case 'filaments': onFilaments(m); break;
       case 'picked': onPicked(m); break;
       case 'preview3d': on3d(m); break;
+      case 'arts': onArts(m); break;
+      case 'backups': onBackups(m); break;
       case 'analysis': onAnalysis(m); break;
       case 'plate': onPlate(m); break;
       case 'faces': onFaces(m); break;
@@ -2220,6 +2472,8 @@
         if (m.action === 'face_context') break;      // the drawing around the face is a bonus
         if (m.action === 'paint_fill') { setStatus(null, null, 'err', m.text); break; }
         S.plateApply = false;
+        S.plateThen = null;
+        S.queueSent = false;
         S.facesApply = false;
         if (S.busy) end();
         if (m.action === 'pick' || m.action === 'upload') { showPickFallback(m.text); }
@@ -2239,6 +2493,7 @@
     onFilaments({ filaments: m.filaments, silent: true, init: true });
     applyI18n();
     setStatus('status.ready');
+    send({ action: 'arts' });
     if (S.target === 'plate') readPlate(false);
   }
 
@@ -2279,6 +2534,7 @@
     if (!sameFile) S.rows = {};
     mergeRows(m.colors);
     S.analysis = m;
+    applyArt();
     end();
     renderPreview();
     renderAnalysisInfo();
@@ -2313,8 +2569,9 @@
   }
 
   function onPlate(m) {
-    var apply = S.plateApply;
+    var apply = S.plateApply, then = S.plateThen;
     S.plateApply = false;
+    S.plateThen = null;
     // read now and then: redraw only what changed (an open list must stay open)
     var sig = JSON.stringify([m.project, m.project_mtime, m.dirty, m.presets_dirty, m.plate_saved, m.project_error,
       (m.objects || []).map(function (o) { return [o.name, o.size, o.object_id]; })]);
@@ -2322,7 +2579,9 @@
     S.plateSig = sig;
     S.plate = m;
     if (changed || apply) { renderPlate(); renderFaces(); }
+    if (changed && m.project) send({ action: 'backups', project: m.project });
     var problem = apply ? plateProblem(m) : null;
+    if (apply && !problem && then) { then(); return; }
     if (apply && !problem) {
       // the surface list must be the one of the file that will be changed
       if (facesFresh()) sendApply(); else requestFaces(true);
@@ -2337,6 +2596,9 @@
   function onDone(m) {
     end();
     S.lastDone = m;
+    if (S.queueSent) { S.queueSent = false; S.queue = []; renderQueue(); }
+    S.notes = m.notes || [];
+    renderAnalysisInfo();
     $('btn_open_folder').hidden = false;
     if (m.open_after) {
       setStatus('status.reopening', null, 'ok');
@@ -2365,6 +2627,7 @@
     });
     $('btn_text_make').addEventListener('click', makeText);
     wire3d();
+    wireDrop();
 
     $('size_mode').addEventListener('change', updateSizeMode);
     $('merge_tolerance').addEventListener('input', updateMergeOut);
@@ -2423,6 +2686,11 @@
     });
 
     $('btn_plate_read').addEventListener('click', function () { readPlate(false); });
+    $('btn_remove').addEventListener('click', removeDesign);
+    $('btn_queue_add').addEventListener('click', queueAdd);
+    $('btn_queue_run').addEventListener('click', queueRun);
+    $('btn_queue_clear').addEventListener('click', function () { S.queue = []; renderQueue(); });
+    $('btn_restore').addEventListener('click', restoreBackup);
     wireWizard();
 
     // the design on the face: drag to move, its corner to resize

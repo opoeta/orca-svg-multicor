@@ -14,9 +14,13 @@ Actions are split in two groups:
 """
 
 import base64
+import itertools
+import json
 import os
+import re
 import time
 import traceback
+import zlib
 
 from . import i18n
 from ._version import __version__
@@ -26,9 +30,34 @@ from .host import (Log, default_folders, denied_name, files_with, plugin_data_di
                    read_for_update, read_settings_copy, user_folders, write_settings_copy)
 from .options import Options
 
+def pack_preview(groups):
+    """
+    The triangles for the page, small: a high-poly object is hundreds of
+    thousands of them, and the message reaches the window as one piece of text.
+    Corners on a 16-bit grid over the whole scene, deflated.
+    """
+    groups = [g for g in groups if len(g[1])]
+    if not groups:
+        raise EngineError("error.nothing_on_face")
+    low = [min(t[..., d].min() for _c, t, _o in groups) for d in range(3)]
+    size = max(t[..., d].max() - low[d] for _c, t, _o in groups for d in range(3))
+    step = float(size) / 32767 or 1.0
+    return {"low": [float(v) for v in low], "step": step, "groups": [
+        {"color": c, "over": over, "data": base64.b64encode(zlib.compress(
+            ((t - low) / step).round().astype("<i2").tobytes(), 6)).decode("ascii")}
+        for c, t, over in groups]}
+
+
 QUICK = {"init", "set_language", "filaments", "plate", "pick", "upload", "inputs",
-         "save_settings", "open_path", "reset_settings", "changelog", "describe_colors"}
-HEAVY = {"analyze", "generate", "apply", "objects", "faces", "face_context", "paint_fill", "trace", "preview3d"}
+         "save_settings", "arts", "open_path", "reset_settings", "changelog", "describe_colors",
+         "backups", "restore"}
+HEAVY = {"analyze", "generate", "apply", "objects", "faces", "face_context", "paint_fill", "trace", "qr", "preview3d",
+         "remove"}
+BACKUP_NAME = re.compile(r"-(\d{8}-\d{6})(?:_\d+)?\.3mf", re.IGNORECASE)   # after the project's name
+QUEUE_MAX = 50
+_NAMES = itertools.count()      # lettering files of one apply: each its own
+UNDO_FILE = "decal_undo.json"
+UNDO_PROJECTS = 20
 UPLOAD_LIMIT = 64 * 1024 * 1024
 ORIGINAL_PREVIEW_LIMIT = 4 * 1024 * 1024
 
@@ -247,9 +276,9 @@ class Service:
         written: OrcaSlicer asks per exact file, so a test file would only add
         prompts of its own.
         """
-        for key in ("svg", "project"):
-            p = msg.get(key)
-            if p and not denied_name(p) and os.path.isfile(p):
+        queued = [q.get("svg") for q in msg.get("queue") or [] if isinstance(q, dict)]
+        for key, p in [("svg", msg.get("svg")), ("project", msg.get("project"))] + [("svg", q) for q in queued]:
+            if isinstance(p, str) and p and not denied_name(p) and os.path.isfile(p):
                 try:
                     if key == "project":
                         read_for_update(p, 1)
@@ -408,7 +437,7 @@ class Service:
         if not name.lower().endswith(ext):
             name += ext
         inp, _ = self.folders()
-        dest = os.path.join(inp, name)
+        dest, k = os.path.join(inp, name), 2
         if msg.get("binary"):
             if "," in data:
                 data = data.split(",", 1)[1]
@@ -418,16 +447,17 @@ class Service:
         if len(raw) > UPLOAD_LIMIT:
             self.error("upload", self.tr("error.too_big"))
             return
+        while os.path.exists(dest):              # never over a file of the user's
+            dest, k = os.path.join(inp, "%s_%d%s" % (name[:-len(ext)], k, ext)), k + 1
         with open(dest, "wb") as f:
             f.write(raw)
-        self.info(self.tr("log.uploaded", name=name))
+        self.info(self.tr("log.uploaded", name=os.path.basename(dest)))
         self.send({"type": "picked", "kind": kind, "path": dest})
         self.send(self._inputs())
 
-    def do_trace(self, msg, rep):
-        """The page's picture (image or text) saved as a new SVG in the input folder, and chosen."""
-        engine = load_engine()
-        name = os.path.splitext(_safe_name(msg.get("name")) or "")[0] or "picture"
+    @staticmethod
+    def _traced(engine, msg):
+        """The SVG of a picture the page drew: {data (base64 RGBA), width, height, colors, width_mm}."""
         data = str(msg.get("data") or "")
         if len(data) > UPLOAD_LIMIT:
             raise EngineError("error.too_big")
@@ -437,7 +467,24 @@ class Service:
             colors, width_mm = int(msg.get("colors") or 1), float(msg.get("width_mm") or 100)
         except (TypeError, ValueError) as e:
             raise EngineError("error.picture") from e
-        svg = engine.trace_svg(raw, size[0], size[1], colors, width_mm)
+        return engine.trace_svg(raw, size[0], size[1], colors, width_mm)
+
+    def do_trace(self, msg, rep):
+        """The page's picture (image or text) saved as a new SVG in the input folder, and chosen."""
+        engine = load_engine()
+        name = os.path.splitext(_safe_name(msg.get("name")) or "")[0] or "picture"
+        self._keep_drawing(self._traced(engine, msg), name)
+
+    def do_qr(self, msg, rep):
+        engine = load_engine()
+        try:
+            width = float(msg.get("width_mm") or 30)
+        except (TypeError, ValueError):
+            width = 30.0
+        self._keep_drawing(engine.qr_svg(str(msg.get("text") or "").strip(), width), "qrcode")
+
+    def _keep_drawing(self, svg, name):
+        """A drawing made here, saved in the input folder and chosen."""
         inp = self._allowed(self.folders()[0])
         dest, k = os.path.join(inp, name + ".svg"), 2
         while os.path.exists(dest):                  # never over a drawing of the user's
@@ -465,6 +512,23 @@ class Service:
         lang = self.get_config().get("language", "auto")
         self.save_config({"language": lang})
         self.do_init(msg)
+
+    def do_arts(self, msg):
+        """Saved arts (drawing, options, colors, position) to apply again; `save` adds or replaces one."""
+        path = os.path.join(plugin_data_dir(), "arts.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                arts = json.load(f)
+        except FileNotFoundError:
+            arts = {}
+        name = str(msg.get("save") or "").strip()[:60]
+        if name and isinstance(msg.get("art"), dict):
+            arts[name] = msg["art"]
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(arts, f, ensure_ascii=False)
+            os.replace(path + ".tmp", path)
+        self.send({"type": "arts", "arts": arts, "saved": name})
 
     def do_open_path(self, msg):
         path = msg.get("path") or ""
@@ -622,8 +686,13 @@ class Service:
                               volume=f"{r['volume_mm3']:.1f}"))
         if bad:
             self.warn(self.tr("warn.not_watertight", names=", ".join(bad)))
+        # one nozzle: where to change the filament (engine.layer_swaps)
+        notes = [self.tr("status.swap", layer=r["swap_layer"], z="%g" % r["swap_z"], name=r["name"])
+                 for r in report if r.get("swap_layer")]
+        for n in notes:
+            self.info(n)
         s = self.settings()
-        self.send({"type": "done", "action": action, "path": dest,
+        self.send({"type": "done", "action": action, "path": dest, "notes": notes,
                    "folder": os.path.dirname(dest), "report": report,
                    "open_after": reopen or bool(s.get("open_after")),
                    "reopen": reopen,
@@ -656,42 +725,198 @@ class Service:
         else:
             groups = engine.generate(svg, "", opts, self._choices(msg), filaments=msg.get("filaments"),
                                      tr=self.tr, rep=rep, heights=self._layer_heights(), preview=True)
-        self.send({"type": "preview3d", "groups": [
-            {"color": c, "over": over, "data": base64.b64encode(t.astype("<f4").tobytes()).decode("ascii")}
-            for c, t, over in groups]})
+        self.send(dict(pack_preview(groups), type="preview3d"))
 
-    def do_apply(self, msg, rep):
-        engine = load_engine()
-        svg = self._svg(msg)
-        project = self._allowed((msg.get("project") or "").strip())
+    def _twin_faces(self, engine, project, ids, face_id):
+        """The same face on each object, by direction and size; refuses objects that differ."""
+        shapes, out, want = [], [], None
+        for oid in ids:
+            loaded = engine.load_faces(project, oid)
+            V, F = loaded[1].mesh
+            shapes.append((len(V), len(F), tuple((V.max(axis=0) - V.min(axis=0)).round(2))))
+            if want is None:
+                want = next((f for f in loaded[0] if str(f.id) == str(face_id)), None)
+                if want is None or want.direction.startswith("decal_"):
+                    raise EngineError("error.batch_decal")
+            near = [f for f in loaded[0] if f.direction == want.direction
+                    and max(abs(a - b) for a, b in zip(f.size, want.size)) < 0.6
+                    and abs(f.height - want.height) < 0.6]
+            if shapes[-1] != shapes[0] or not near:
+                raise EngineError("error.not_identical")
+            out.append(near[0].id)
+        return out
+
+    def _jobs(self, engine, msg, project):
+        """[(object id, drawing, choices, paint, options, face id)] of an apply; `queue`: several designs."""
+        tmp = os.path.join(plugin_data_dir(), "tmp")
+        queue = msg.get("queue")
+        if isinstance(queue, list) and queue:
+            # placed on the surfaces of the file as it was when they were queued
+            if msg.get("mtime") is not None and float(msg["mtime"]) != os.path.getmtime(project):
+                raise EngineError("error.queue_stale")
+            return [job for item in queue[:QUEUE_MAX] if isinstance(item, dict)
+                    for job in self._jobs(engine, item, project)]
         obj = str(msg.get("object_id") or "").strip()
         if not obj:
             raise EngineError("error.no_object")
-        opts = self._options(msg)
+        svg, opts = self._svg(msg), self._options(msg)
+        # one object, or several identical ones; with `pictures`, each gets its own lettering
+        ids = [str(i) for i in msg.get("object_ids") or []] or [obj]
+        jobs = [(i, svg, self._choices(msg), _paint_ops(msg)) for i in ids]
+        if msg.get("pictures"):
+            if len(msg["pictures"]) > len(ids):
+                raise EngineError("error.too_many_names", names=len(msg["pictures"]), objects=len(ids))
+            os.makedirs(tmp, exist_ok=True)
+            jobs = []
+            for oid, picture in zip(ids, msg["pictures"]):
+                name_svg = os.path.join(tmp, "name_%d.svg" % next(_NAMES))
+                with open(name_svg, "w", encoding="utf-8") as f:
+                    f.write(self._traced(engine, picture))
+                jobs.append((oid, name_svg, {}, None))
+        faces = [msg.get("face_id")] * len(jobs)
+        if len(jobs) > 1:
+            faces = self._twin_faces(engine, project, [j[0] for j in jobs], msg.get("face_id"))
+        return [job + (opts, face) for job, face in zip(jobs, faces)]
+
+    def _write(self, msg, project, build):
+        """
+        build(dest) writes the changed project to dest and returns its report.
+        To a copy, or to the project itself: written aside, the original kept
+        in backups, then replaced. Returns (path written, report, text).
+        """
         mode = (msg.get("options") or {}).get("apply_output") or self.settings().get("apply_output")
-
-        def apply(dest):
-            return engine.apply_to_project(svg, project, obj, dest, opts, self._choices(msg),
-                                           filaments=msg.get("filaments"), tr=self.tr, rep=rep,
-                                           face_id=msg.get("face_id"), paint_ops=_paint_ops(msg))
-
         if mode == "copy":
-            dest, report = apply(engine.project_output_path(project, self._out_dir(msg)))
-            self._finish("apply", dest, report, reopen=bool(msg.get("reopen")))
-            return
-        # the project itself: written aside, the original kept in backups, then replaced
+            dest = load_engine().project_output_path(project, self._out_dir(msg))
+            return dest, build(dest), None
         work = os.path.join(plugin_data_dir(), "tmp", os.path.basename(project))
         os.makedirs(os.path.dirname(work), exist_ok=True)
-        _dest, report = apply(work)
+        report = build(work)
         backup = self._backup(project)
-        copy_file(work, project)
+        try:
+            copy_file(work, project)
+        except OSError as e:
+            raise EngineError("error.replace_failed", backup=backup, work=work) from e
         try:
             os.remove(work)
         except OSError:
             pass
-        self.info(self.tr("status.saved_project", path=project, backup=backup))
-        self._finish("apply", project, report, reopen=bool(msg.get("reopen")),
-                     text=self.tr("status.saved_project", path=project, backup=backup))
+        text = self.tr("status.saved_project", path=project, backup=backup)
+        self.info(text)
+        return project, report, text
+
+    # what a decal painted, to take it back (engine.take_back): {project: [records]}
+    @staticmethod
+    def _undo_all():
+        try:
+            with open(os.path.join(plugin_data_dir(), UNDO_FILE), encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _undo_load(self, project):
+        return list(self._undo_all().get(os.path.normcase(os.path.abspath(project))) or [])
+
+    def _undo_save(self, project, records):
+        data = self._undo_all()
+        key = os.path.normcase(os.path.abspath(project))
+        data.pop(key, None)
+        if records:
+            data[key] = records
+        data = dict(list(data.items())[-UNDO_PROJECTS:])
+        path = os.path.join(plugin_data_dir(), UNDO_FILE)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(path + ".tmp", path)
+
+    def do_apply(self, msg, rep):
+        engine = load_engine()
+        project = self._allowed((msg.get("project") or "").strip())
+        jobs = self._jobs(engine, msg, project)
+        undo, replace = self._undo_load(project), bool(msg.get("replace"))
+        tmp = os.path.join(plugin_data_dir(), "tmp")
+
+        def build(dest):
+            source, report, steps, seen = project, [], [], set()
+            try:
+                for k, (oid, drawing, choices, paint, opts, face) in enumerate(jobs):
+                    step = dest if k == len(jobs) - 1 else os.path.join(tmp, "step_%d.3mf" % k)
+                    os.makedirs(tmp, exist_ok=True)
+                    _path, made = engine.apply_to_project(drawing, source, oid, step, opts, choices,
+                                                          filaments=msg.get("filaments"), tr=self.tr, rep=rep,
+                                                          face_id=face, paint_ops=paint,
+                                                          replace=replace and oid not in seen, undo=undo)
+                    seen.add(oid)
+                    report += made
+                    source = step
+                    steps.append(step)
+            finally:
+                for step in steps:
+                    if step != dest and os.path.isfile(step):
+                        os.remove(step)
+            return report
+
+        dest, report, text = self._write(msg, project, build)
+        self._undo_save(dest, undo)
+        self._finish("apply", dest, report, reopen=bool(msg.get("reopen")), text=text)
+
+    def do_remove(self, msg, rep):
+        """Takes away what the plugin applied to the object (its parts, its painting)."""
+        engine = load_engine()
+        project = self._allowed((msg.get("project") or "").strip())
+        ids = [str(i) for i in msg.get("object_ids") or []] or [str(msg.get("object_id") or "").strip()]
+        if not ids[0]:
+            raise EngineError("error.no_object")
+        undo, counts = self._undo_load(project), []
+
+        def build(dest):
+            counts.extend(engine.remove_design(project, ids, dest, undo, rep)[1:])
+            return []
+
+        dest, _report, text = self._write(msg, project, build)
+        self._undo_save(dest, undo)
+        done = self.tr("status.removed", parts=counts[0], triangles=counts[1])
+        self.info(done)
+        self._finish("remove", dest, [], reopen=True, text=done + (" " + text if text else ""))
+
+    # ------------------------------------------------------------ backups
+    def _backups_of(self, project):
+        """Names of the backups of `project`, the newest first."""
+        folder = os.path.join(plugin_data_dir(), "backups")
+        stem = os.path.splitext(os.path.basename(project))[0]
+        try:
+            names = [n for n in os.listdir(folder) if BACKUP_NAME.fullmatch(n[len(stem):]) and
+                     n[:len(stem)].lower() == stem.lower()]
+        except OSError:
+            return folder, []
+        return folder, sorted(names, key=lambda n: os.path.getmtime(os.path.join(folder, n)), reverse=True)
+
+    def do_backups(self, msg):
+        project = (msg.get("project") or "").strip()
+        _folder, names = self._backups_of(project) if project else ("", [])
+        items = []
+        for n in names:
+            d = BACKUP_NAME.fullmatch(n[len(os.path.splitext(os.path.basename(project))[0]):]).group(1)
+            items.append({"name": n, "time": "%s-%s-%s %s:%s:%s" % (d[0:4], d[4:6], d[6:8], d[9:11], d[11:13], d[13:15])})
+        self.send({"type": "backups", "project": project, "items": items})
+
+    def do_restore(self, msg):
+        """A backup back in place of the project; the project as it is goes to the backups first."""
+        project = self._allowed((msg.get("project") or "").strip())
+        folder, names = self._backups_of(project)
+        name = str(msg.get("name") or "")
+        if not os.path.isfile(project) or name not in names:
+            raise EngineError("error.no_backup")
+        with open(os.path.join(folder, name), "rb") as f:
+            data = f.read()                     # before _backup(), which may prune this very file
+        backup = self._backup(project)
+        with open(project, "wb") as f:
+            f.write(data)
+        text = self.tr("status.restored", name=name, backup=backup)
+        self.info(text)
+        self._finish("restore", project, [], reopen=True, text=text)
+        self.do_backups({"project": project})
 
     @staticmethod
     def _backup(project):
@@ -699,7 +924,10 @@ class Service:
         folder = os.path.join(plugin_data_dir(), "backups")
         os.makedirs(folder, exist_ok=True)
         stem = os.path.splitext(os.path.basename(project))[0]
-        dest = os.path.join(folder, f"{stem}-{time.strftime('%Y%m%d-%H%M%S')}.3mf")
+        base = os.path.join(folder, f"{stem}-{time.strftime('%Y%m%d-%H%M%S')}")
+        dest, k = base + ".3mf", 2
+        while os.path.exists(dest):              # two in the same second: both kept
+            dest, k = "%s_%d.3mf" % (base, k), k + 1
         with open(dest, "wb") as f:
             f.write(read_for_update(project))
         kept = sorted((os.path.join(folder, n) for n in os.listdir(folder) if n.lower().endswith(".3mf")),

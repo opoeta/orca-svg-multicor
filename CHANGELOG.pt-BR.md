@@ -2,6 +2,26 @@
 
 [English](CHANGELOG.md) · **Português (Brasil)**
 
+## 3.22.0
+
+### Adicionado
+- Substituir ou remover o desenho aplicado antes, e restaurar um backup do
+  projeto pela página.
+- Gravar ou ressaltar sem cor; cores por camada para um bico só; contorno de
+  contraste; peças de encaixe por pressão.
+- Vários desenhos numa aplicação; o mesmo desenho em objetos idênticos, com um
+  nome por objeto.
+- Artes salvas, QR code, texto em arco, arrastar ou colar um desenho.
+- Estimativa de trocas de filamento e aviso de detalhes finos demais.
+
+### Corrigido
+- Prévia 3D de objetos pesados; agora abre de frente para o desenho.
+- Objeto escalado na mesa recebia desenho e espessura multiplicados.
+- Modificadores e peças negativas contavam como o formato do objeto.
+- O decalque não pinta mais os clones do objeto.
+- Gravação de projetos e arquivos mais segura; decalque mais rápido em objetos
+  pesados.
+
 ## 3.21.1
 
 ### Corrigido

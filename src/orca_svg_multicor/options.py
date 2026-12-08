@@ -46,13 +46,18 @@ class Options:
         "base_filament": 1,
         "output_format": "orca",     # orca | standard
         "export_stl": False,
-        "fit": "inlay",              # inlay | raised
+        "fit": "inlay",              # inlay | raised | engrave (a negative part) | emboss (raised, the object's filament)
         "apply_width_mm": 0.0,       # 0 = automatic
         "apply_height_mm": 0.0,      # 0 = in proportion to the width
         "apply_fraction": 0.85,
         "rotation": 0.0,             # degrees, counterclockwise as seen on the face
         "project_colors": False,     # apply: the filaments used take the parts' colors
         "repeat_around": 1,          # all around a cylinder: how many copies
+        "stack_colors": False,       # one nozzle: each color a band of layers higher than the one before
+        "outline_mm": 0.0,           # a border this wide around the design; 0 = none
+        "outline_filament": 1,
+        "press_fit": False,          # new object: color pieces apart, and a plate with their pockets
+        "clearance_mm": 0.15,        # press fit: gap per side between a piece and its pocket
         "offset_x_mm": 0.0,          # the design's center on the face (face frame)
         "offset_y_mm": 0.0,
     }
@@ -74,6 +79,11 @@ class Options:
         self.hidden_layers = tuple(str(x) for x in hidden)[:500] if isinstance(hidden, (list, tuple)) else ()
         self.mirror = _bool(d["mirror"])
         self.project_colors = _bool(d["project_colors"])
+        self.stack_colors = _bool(d["stack_colors"])
+        self.outline_mm = _f(d["outline_mm"], 0.0, 0.0, 50.0)
+        self.outline_filament = _i(d["outline_filament"], 1, 1, 64)
+        self.press_fit = _bool(d["press_fit"])
+        self.clearance_mm = _f(d["clearance_mm"], 0.15, 0.0, 2.0)
         self.precision_mm = _f(d["precision_mm"], 0.02, 0.0, 2.0)
         self.min_area_mm2 = _f(d["min_area_mm2"], 0.02, 0.0, 100.0)
         self.min_detail_mm = _f(d["min_detail_mm"], 0.4, 0.0, 10.0)
@@ -84,7 +94,7 @@ class Options:
         self.base_filament = _i(d["base_filament"], 1, 1, 64)
         self.output_format = "standard" if d["output_format"] == "standard" else "orca"
         self.export_stl = _bool(d["export_stl"])
-        self.fit = "raised" if d["fit"] == "raised" else "inlay"
+        self.fit = d["fit"] if d["fit"] in ("raised", "engrave", "emboss") else "inlay"
         self.apply_width_mm = _f(d["apply_width_mm"], 0.0, 0.0, 5000.0)
         self.apply_height_mm = _f(d["apply_height_mm"], 0.0, 0.0, 5000.0)
         self.apply_fraction = _f(d["apply_fraction"], 0.85, 0.05, 1.0)

@@ -27,6 +27,24 @@ assigned to your filaments.
   surface changes color) or **raised**, rotated as you like. Works with the projects OrcaSlicer and Bambu
   Studio save today. The project is updated in place, its previous version
   kept as a backup, or a copy is written instead.
+- **Replace, remove, restore**: parts the plugin adds are marked, so applying
+  again can **replace the design applied before**, and **Remove the applied
+  design** takes it away (parts, and decal paint where you did not paint over
+  it since). **Backups** lists the saved copies of the current project; Restore
+  puts one back (the current file is backed up first).
+- **Without color**: **Engraved** (a negative part) or **Raised in the object's
+  color**.
+- **One nozzle, colors by layer**: each color a band of layers higher than the
+  one before, on a new object or the top of an object; the page lists the
+  layers where to change the filament.
+- **Contrast outline**: a border of N mm around the design, in a filament you
+  choose.
+- **Several designs, one apply**: "Add this one" keeps the design, surface and
+  position; "Apply all" applies them with one backup and one reopen.
+- **Drop or paste**: drop an SVG, PNG or JPG on the page, or paste a picture or
+  SVG code (Ctrl+V).
+- **Press-fit inlay pieces** (new object): each color as a separate piece,
+  smaller by the clearance, beside a plate with the matching pockets.
 - **Sees the SVG like a browser does**: shapes painted later cover earlier
   ones, so the parts fit together instead of overlapping; fill rules
   (nonzero / evenodd) are exact; outlines (strokes) become printable areas;
@@ -153,6 +171,14 @@ right, the main action at the top right.
      or *a copy*, `*_svg.3mf` in the output folder.
    - **A new object on the plate**: optionally on a base plate, then **Add to
      the plate**; OrcaSlicer opens the new 3MF.
+
+![The design repeated around a cylinder](docs/screenshot-cylinder.png)
+
+![A cone, unrolled](docs/screenshot-cone.png)
+
+![3D preview](docs/screenshot-3d.png)
+
+![Lettering from a typed text](docs/screenshot-text.png)
 
 ![A new object on a base plate](docs/screenshot-new.png)
 

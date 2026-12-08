@@ -27,6 +27,26 @@ atribuídas aos seus filamentos.
   relevo**, com a rotação que quiser. Funciona com os projetos que o
   OrcaSlicer e o Bambu Studio salvam hoje. O projeto é atualizado no próprio
   arquivo, com a versão anterior guardada num backup, ou numa cópia.
+- **Substituir, remover, restaurar**: as peças que o plugin acrescenta ficam
+  marcadas, então aplicar de novo pode **substituir o desenho aplicado antes**,
+  e **Remover o desenho aplicado** o tira (peças, e a pintura do decalque onde
+  você não pintou por cima depois). **Backups** lista as cópias guardadas do
+  projeto atual; Restaurar põe uma de volta (o arquivo atual vai antes para os
+  backups).
+- **Sem cor**: **Gravado em baixo-relevo** (uma peça negativa) ou **Em relevo,
+  na cor do objeto**.
+- **Um bico, cores por camada**: cada cor fica uma faixa de camadas mais alta
+  que a anterior, num objeto novo ou no topo de um objeto; a página lista as
+  camadas onde trocar o filamento.
+- **Contorno de contraste**: uma borda de N mm em volta do desenho, no
+  filamento que você escolher.
+- **Vários desenhos, uma aplicação**: "Adicionar este" guarda o desenho, a
+  superfície e a posição; "Aplicar todos" aplica com um só backup e uma só
+  reabertura.
+- **Soltar ou colar**: solte um SVG, PNG ou JPG na página, ou cole uma imagem ou
+  código SVG (Ctrl+V).
+- **Peças de encaixe (marchetaria)** (objeto novo): cada cor vira uma peça
+  separada, menor pela folga, ao lado de uma placa com os encaixes.
 - **Enxerga o SVG como o navegador**: o que é pintado depois cobre o que veio
   antes, então as peças se encaixam em vez de se sobreporem; as regras de
   preenchimento (nonzero / evenodd) são exatas; contornos (stroke) viram áreas
@@ -146,6 +166,14 @@ direita e a ação principal no canto superior direito.
      guarda as últimas 20) ou *numa cópia*, `*_svg.3mf` na pasta de saída.
    - **Um objeto novo na mesa**: com ou sem placa de base, clique em
      **Adicionar à mesa**; o OrcaSlicer abre o 3MF novo.
+
+![O desenho repetido em volta de um cilindro](docs/screenshot-cylinder-pt_BR.png)
+
+![Um cone desenrolado](docs/screenshot-cone-pt_BR.png)
+
+![Prévia 3D](docs/screenshot-3d-pt_BR.png)
+
+![Letras de um texto digitado](docs/screenshot-text-pt_BR.png)
 
 ![Um objeto novo sobre uma placa de base](docs/screenshot-new-pt_BR.png)
 
